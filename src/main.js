@@ -51,7 +51,7 @@ function showFatalError(msg) {
 async function start() {
   const sound = new SoundEngine({ deferStart: true });
   const tryUnlockAudio = (e) => {
-    if (e.target?.closest?.('#btn-sound, #btn-music-next')) return;
+    if (e.target?.closest?.('#btn-sound, #btn-music-next, #btn-music-upload, #btn-music-builtin')) return;
     sound.unlock({ fromGesture: true });
   };
   for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown']) {
