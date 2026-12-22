@@ -100,7 +100,7 @@ export class Experience {
       window.matchMedia('(pointer: coarse)').matches ||
       Math.min(window.innerWidth, window.innerHeight) < 650;
 
-    this.quality = 'medium';
+    this.quality = 'high';
     this.themeId = 'classicEmerald';
     this.targetTheme = THEMES[this.themeId];
 
@@ -155,6 +155,8 @@ export class Experience {
     this.fpsFrames = 0;
     this.fpsWindowStart = performance.now();
     this.currentFps = 0;
+    this.adaptiveScale = 1;
+    this._lowFpsWindows = 0;
 
     this.dragging = new Map();
     this.lastPinchDist = 0;
@@ -268,7 +270,7 @@ export class Experience {
       uniforms: {
         u_scene: { value: null },
         u_bloom: { value: null },
-        u_bloomStrength: { value: 0.44 },
+        u_bloomStrength: { value: 0.32 },
         u_exposure: { value: 0.92 },
         u_aspect: { value: 1.0 },
         u_skyBase: { value: new THREE.Vector3(...this.targetTheme.skyBase) },
@@ -822,11 +824,11 @@ export class Experience {
     const cssH = Math.max(1, this.canvas.clientHeight || window.innerHeight);
 
     const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.medium;
-    let dpr = Math.min(window.devicePixelRatio || 1, this.mobile ? Math.min(1.2, preset.maxDpr) : preset.maxDpr);
-    let maxDim = this.mobile ? 960 : preset.maxDim;
+    let dpr = Math.min(window.devicePixelRatio || 1, this.mobile ? Math.min(2.0, preset.maxDpr) : preset.maxDpr) * (this.adaptiveScale || 1);
+    let maxDim = this.mobile ? Math.min(1920, preset.maxDim) : preset.maxDim;
     if (this.gesturePerformanceMode) {
-      dpr = Math.min(dpr, this.mobile ? 0.95 : 1.15);
-      maxDim = Math.min(maxDim, this.mobile ? 760 : 1280);
+      dpr = Math.min(dpr, this.mobile ? 1.5 : 1.75);
+      maxDim = Math.min(maxDim, this.mobile ? 1440 : 1920);
     }
 
     let w = Math.max(1, Math.round(cssW * dpr));
@@ -1087,6 +1089,14 @@ export class Experience {
       const fpsElapsed = now - this.fpsWindowStart;
       if (fpsElapsed >= 500) {
         this.currentFps = Math.round((this.fpsFrames * 1000) / fpsElapsed);
+        if (this.introCompleted && this.currentFps > 0) {
+          if (this.currentFps < 26 && this.adaptiveScale > 0.55) {
+            if (++this._lowFpsWindows >= 2) { this.adaptiveScale = Math.max(0.55, this.adaptiveScale * 0.85); this._lowFpsWindows = 0; this._resize(); }
+          } else {
+            this._lowFpsWindows = 0;
+            if (this.currentFps > 55 && this.adaptiveScale < 1) { this.adaptiveScale = Math.min(1, this.adaptiveScale * 1.12); this._resize(); }
+          }
+        }
         this.fpsFrames = 0;
         this.fpsWindowStart = now;
         this._emitStatus();
