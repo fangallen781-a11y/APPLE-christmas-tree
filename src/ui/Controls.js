@@ -58,6 +58,8 @@ export class Controls {
     this.btnMusicBuiltin = document.getElementById('btn-music-builtin');
     this.musicInput = document.getElementById('music-input');
     this.localMusic = new LocalMusicPlayer({ onChange: () => this.syncSoundUI() });
+    // 默认歌单模式（含内置歌曲《愿与愁》）：合成曲先停，点音乐图标播歌单
+    this.sound?.setLocalMusicActive?.(true);
     this.toolbarHidden = false;
 
     this.photoInput = document.getElementById('photo-input');
@@ -665,6 +667,8 @@ export class Controls {
     const isActive = Boolean(active);
     this.btnCam.classList.toggle('active', isActive);
     this.btnCam.classList.toggle('is-loading', Boolean(loading));
+    // 移动端环形进度（CSS 媒体查询控制显示，无文字）；桌面端不渲染该环
+    this.btnCam.style.setProperty('--cam-progress', String(loading && typeof progress === 'number' ? Math.max(0, Math.min(100, progress)) : 0));
     if (error) { this.btnCam.classList.remove('is-error'); void this.btnCam.offsetWidth; this.btnCam.classList.add('is-error'); } else if (isActive || loading) this.btnCam.classList.remove('is-error');
     document.body.classList.toggle('gesture-active', isActive);
     this.experience.setGesturePerformanceMode(isActive);
@@ -790,7 +794,12 @@ export class Controls {
     const trackName = localActive
       ? this.localMusic.currentTrack?.name || ''
       : this.sound?.currentTrack?.name || '';
-    this.btnMusicBuiltin?.classList.toggle('hidden', !localActive);
+    // 歌单⇄合成曲切换按钮常显：歌单模式点它切合成曲，反之切回歌单
+    this.btnMusicBuiltin?.classList.remove('hidden');
+    if (this.btnMusicBuiltin) {
+      this.btnMusicBuiltin.title = localActive ? '切回内置合成音乐' : '切回歌单';
+      this.btnMusicBuiltin.setAttribute('aria-label', localActive ? '恢复内置合成音乐' : '切回歌单');
+    }
     this.btnMusicUpload?.classList.toggle('active', localActive);
     if (this.btnSound) {
       this.btnSound.classList.toggle('active', playing);
@@ -861,6 +870,17 @@ export class Controls {
   }
 
   async _restoreBuiltinMusic() {
+    // 合成曲模式下再点此按钮：切回歌单（内置歌曲+本地歌曲）并播放当前曲
+    if (!this.localMusic?.active && this.localMusic?.hasTracks) {
+      this.sound?.setLocalMusicActive(true);
+      this.sound?.unlock({ fromGesture: true });
+      const playing = await this.localMusic.toggle();
+      if (playing && this.localMusic.currentTrack?.name) {
+        this._showToast(`正在播放：${this.localMusic.currentTrack.name}`);
+      }
+      this.syncSoundUI();
+      return;
+    }
     this.localMusic?.deactivate();
     this.sound?.setLocalMusicActive(false);
     if (this.sound) {
@@ -927,7 +947,7 @@ export class Controls {
       this.experience.setQuality(e.target.value);
     });
 
-    this.btnCam.addEventListener('pointerdown', () => this.handController.schedulePreload?.(), { passive: true });
+    this.btnCam.addEventListener('pointerdown', () => this.handController.schedulePreload?.(true), { passive: true });
     this.btnCam.addEventListener('click', () => {
       this.handController.toggle();
     });

@@ -130,7 +130,7 @@ export async function renderTreeSharePoster({
   ctx.textAlign = 'center';
   ctx.fillStyle = accent;
   ctx.font = '600 21px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText('✦  APPLE CHRISTMAS TREE  ✦', W / 2, cardY + 44);
+  ctx.fillText('✦  奶蛙乐子圣诞树  ✦', W / 2, cardY + 44);
 
   ctx.save();
   ctx.shadowColor = accent;
