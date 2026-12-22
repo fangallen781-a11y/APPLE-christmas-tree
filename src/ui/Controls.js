@@ -58,7 +58,7 @@ export class Controls {
     this.btnMusicBuiltin = document.getElementById('btn-music-builtin');
     this.musicInput = document.getElementById('music-input');
     this.localMusic = new LocalMusicPlayer({ onChange: () => this.syncSoundUI() });
-    // 默认歌单模式（含内置歌曲《愿与愁》）：合成曲先停，点音乐图标播歌单
+    // 默认歌单模式（含内置歌曲 All I Want for Christmas Is You）：合成曲先停，点音乐图标播歌单
     this.sound?.setLocalMusicActive?.(true);
     this.toolbarHidden = false;
 
