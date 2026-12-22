@@ -132,8 +132,8 @@ export const QUALITY_PRESETS = {
     label: '标准',
     scaleDesktop: 0.30,
     scaleMobile: 0.20,
-    maxDpr: 1.25,
-    maxDim: 1600,
+    maxDpr: 1.75,
+    maxDim: 2048,
     sizeBoost: 1.14,
   },
   high: {
@@ -141,8 +141,8 @@ export const QUALITY_PRESETS = {
     label: '精细',
     scaleDesktop: 0.56,
     scaleMobile: 0.35,
-    maxDpr: 1.5,
-    maxDim: 1920,
-    sizeBoost: 1.04,
+    maxDpr: 2.25,
+    maxDim: 2560,
+    sizeBoost: 0.96,
   },
 };
