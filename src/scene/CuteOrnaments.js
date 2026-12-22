@@ -338,15 +338,17 @@ const LARGE_BUILDERS = new Set([0, 2, 4, 6, 9, 10, 12, 14]);
 
 
 // Dense small round lights over the whole cone plus a denser double-helix
-// garland strand, like the reference trees. One instanced draw for the
-// cores only (no halo layer); twinkle, back-side shrink, intro
-// reveal and bloom flight all run in the vertex shader. No textures.
+// garland strand, like the reference trees. Two instanced draws: cores
+// plus the previous-version additive halo layer; twinkle, back-side
+// shrink, intro reveal and bloom flight all run in the vertex shader.
+// No textures.
 const BULB_VS = /* glsl */ `
 uniform float u_time;
 uniform float u_intro;
 uniform float u_scatter;
 uniform float u_camAngle;
 uniform vec3 u_spread;
+uniform float u_halo;
 in vec3 aPos;
 in vec3 aScatter;
 in vec3 aColor;
@@ -363,7 +365,7 @@ void main() {
   facing = mix(facing, 1.0, fly);
   float reveal = smoothstep(0.35 + fract(phase * 0.37) * 0.35, 0.85, u_intro);
   float twinkle = 0.80 + 0.34 * (0.5 + 0.5 * sin(u_time * (1.6 + fract(phase) * 1.8) + phase * 17.0));
-  float s = size * facing * reveal * twinkle * 0.85;
+  float s = size * facing * reveal * twinkle * 0.85 * u_halo;
   vec3 scatterPos = vec3(aScatter.x * u_spread.x,
     5.1 + (aScatter.y - 5.1) * u_spread.y, aScatter.z * u_spread.z);
   vec3 center = mix(aPos, scatterPos, fly);
@@ -376,13 +378,14 @@ void main() {
 }
 `;
 const BULB_FS = /* glsl */ `
+uniform float u_haloAlpha;
 in vec3 v_color;
 in float v_alpha;
 in float v_shade;
 out vec4 fragColor;
 void main() {
   if (v_alpha <= 0.003) discard;
-  fragColor = vec4(v_color * v_shade, v_alpha);
+  fragColor = vec4(v_color * v_shade, v_alpha * u_haloAlpha);
 }
 `;
 
@@ -462,16 +465,26 @@ class BulbLights {
     };
     this.coreMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
-      uniforms: this.uniforms,
+      uniforms: { ...this.uniforms, u_halo: { value: 1 }, u_haloAlpha: { value: 1 } },
       vertexShader: BULB_VS, fragmentShader: BULB_FS,
       transparent: true, depthWrite: false,
       blending: THREE.NormalBlending,
     });
+    this.haloMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: { ...this.uniforms, u_halo: { value: 2.3 }, u_haloAlpha: { value: 0.13 } },
+      vertexShader: BULB_VS, fragmentShader: BULB_FS,
+      transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
     this.core = new THREE.Mesh(geom, this.coreMat);
     this.core.frustumCulled = false;
     this.core.renderOrder = 4;
+    this.halo = new THREE.Mesh(geom, this.haloMat);
+    this.halo.frustumCulled = false;
+    this.halo.renderOrder = 3;
     this.group = new THREE.Group();
-    this.group.add(this.core);
+    this.group.add(this.halo, this.core);
   }
 
   update(elapsed, camAngle, introProgress, scatterFactor, quality, mobile) {
@@ -492,6 +505,7 @@ class BulbLights {
   dispose() {
     this.geometry.dispose();
     this.coreMat.dispose();
+    this.haloMat.dispose();
   }
 }
 

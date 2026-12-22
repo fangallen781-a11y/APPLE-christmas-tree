@@ -337,7 +337,7 @@ void main() {
   else if (kind == 5) sz *= 1.25;
 
   if (v_rippleBoost > 0.01) sz *= 1.0 + min(0.55, v_rippleBoost * 0.30);
-  // Scatter keeps the same small point size; only the core brightens.
+  // Point size stays at the current small setting; only halo returns.
 
   float maxSize = (kind == 6) ? 96.0
     : ((kind == 12) ? 30.0
@@ -416,8 +416,14 @@ void main() {
   // 高占比圆点粒子的快速合并路径（避免深层分支发散）
   if (v_kind <= 3 || v_kind == 8 || v_kind == 13 || v_kind == 14) {
     float expK = (v_kind == 2) ? 24.0 : ((v_kind == 0) ? 20.0 : 17.0);
-    // Sharp core only: no halo skirt around glowing particles.
-    glow = 1.00 * exp(-rr * expK);
+    // Small sharp core (current size) plus the restored soft halo skirt,
+    // with a faint cross ray on the garland beads.
+    float haloK = (v_kind == 2) ? 0.30 : 0.22;
+    glow = 1.00 * exp(-rr * expK) + haloK * exp(-rr * 2.8);
+    if (v_kind == 2) {
+      float crossRay = exp(-abs(p.x) * 18.0) + exp(-abs(p.y) * 18.0);
+      glow += crossRay * 0.08 * exp(-rr * 1.6);
+    }
     if (v_kind == 1) gain = 0.34;
     else if (v_kind == 2) gain = 0.38;
     else if (v_kind == 3) gain = 0.42;
@@ -425,7 +431,7 @@ void main() {
     else if (v_kind == 13) gain = 0.72;
     else if (v_kind == 14) gain = 0.76;
   } else if (v_kind == 4) {
-    glow = 0.90 * exp(-rr * 16.0);
+    glow = 0.90 * exp(-rr * 16.0) + 0.18 * exp(-rr * 2.8);
     pulse = 0.70 + 0.30 * pow(0.5 + 0.5 * sin(u_time * 2.3 + v_phase * 6.8), 3.0);
     gain = 1.05;
   } else if (v_kind == 5) {
@@ -433,7 +439,7 @@ void main() {
     vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
     float diamond = 1.0 - smoothstep(0.32, 0.63, abs(q.x) + 0.80 * abs(q.y));
     float shape = fract(v_phase * 3.34) > 0.82 ? diamond : exp(-rr * 9.0);
-    glow = 0.72 * exp(-rr * 14.0) + 0.18 * shape;
+    glow = 0.72 * exp(-rr * 14.0) + 0.18 * shape + 0.14 * exp(-rr * 2.8);
     gain = 0.58;
   } else if (v_kind == 7 || v_kind == 10) {
     glow = 1.05 * exp(-rr * (v_kind == 10 ? 35.0 : 25.0));
@@ -444,22 +450,23 @@ void main() {
       gain = 0.88;
     }
   } else if (v_kind == 11) {
-    glow = 0.95 * exp(-rr * 13.0);
+    glow = 0.95 * exp(-rr * 13.0) + 0.20 * exp(-rr * 2.8);
     pulse = 0.80 + 0.20 * sin(u_time * (1.1 + v_speed) + v_phase);
     gain = 0.80;
   } else if (v_kind == 12) {
-    glow = 0.42 * exp(-rr * 8.0);
+    glow = 0.42 * exp(-rr * 8.0) + 0.16 * exp(-rr * 2.2);
     pulse = 0.95 + 0.05 * sin(u_time * 1.3 + v_phase);
     gain = 0.45;
   } else {
-    glow = 0.95 * exp(-rr * 11.0);
+    glow = 0.95 * exp(-rr * 11.0) + 0.20 * exp(-rr * 2.8);
     pulse = 0.95 + 0.05 * sin(u_time * 1.3 + v_phase);
     gain = 0.75;
   }
 
-  // Scatter brightens the sharp core only (no halo), soft-capped below
-  // to avoid blowing out where particles overlap.
+  // Scatter brightens the core and adds back the wide scatter halo,
+  // soft-capped below to avoid blowing out where particles overlap.
   vec3 emission = v_color * glow * (1.0 + v_scatterGlow * 0.52);
+  emission += v_color * v_scatterGlow * 0.11 * exp(-rr * 2.1);
   if (v_kind == 11) {
     emission += vec3(1.0, 0.94, 0.95) * 0.50 * exp(-rr * 40.0);
   }

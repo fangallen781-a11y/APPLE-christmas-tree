@@ -62,6 +62,10 @@ void main() {
   // Gentle spherical bulge so the photo feels inside a glass ball.
   vec2 uv = 0.5 + c * (0.92 + 0.10 * r * r);
   vec4 tex = texture2D(u_map, uv);
+  // The texture is sRGB-tagged, so sampling returns linear values; this
+  // custom shader writes straight to the canvas with no output encode,
+  // which made photos look near-black. Encode back (plus a small lift).
+  tex.rgb = pow(max(tex.rgb, vec3(0.0)), vec3(0.4545)) * 1.08;
   // Default star-glow pattern when no photo is assigned.
   float tw = 0.5 + 0.5 * sin(u_time * 1.6 + u_phase * 7.0);
   vec3 star = vec3(1.0, 0.86, 0.55) * pow(max(0.0, 1.0 - r), 2.2) * (0.35 + 0.4 * tw);
@@ -73,7 +77,7 @@ void main() {
   float rim = smoothstep(0.86, 0.93, r) * smoothstep(1.0, 0.97, r);
   col = mix(col, vec3(0.98, 0.82, 0.5), rim * 0.85 * u_hasPhoto);
   float edge = smoothstep(1.0, 0.92, r);
-  float alpha = mix(0.55, 0.96, u_hasPhoto) * edge * u_opacity;
+  float alpha = mix(0.55, 1.0, u_hasPhoto) * edge * u_opacity;
   gl_FragColor = vec4(col, alpha);
 }
 `;
@@ -106,7 +110,7 @@ export class PhotoBubbles {
     this._look = new THREE.Object3D();
 
     const shellGeom = new THREE.SphereGeometry(1, 40, 28);
-    const photoGeom = new THREE.CircleGeometry(0.82, 48);
+    const photoGeom = new THREE.CircleGeometry(0.90, 48);
 
     for (let i = 0; i < BUBBLE_COUNT; i++) {
       const golden = i * 2.399963229728653;
@@ -139,13 +143,14 @@ export class PhotoBubbles {
         },
         transparent: true,
         depthWrite: false,
+        side: THREE.DoubleSide,
       });
 
       const holder = new THREE.Group();
       const photo = new THREE.Mesh(photoGeom, photoMat);
       const shell = new THREE.Mesh(shellGeom, shellMat);
-      shell.renderOrder = 3;
-      photo.renderOrder = 2;
+      shell.renderOrder = 81;
+      photo.renderOrder = 80;
       holder.add(photo, shell);
       holder.scale.setScalar(size);
       this.group.add(holder);
@@ -207,9 +212,8 @@ export class PhotoBubbles {
   // Sync bubble photos with the photo wall items (id + dataUrl).
   setPhotos(items) {
     // Cheap change check, no per-frame allocation in the hot loop.
-    const signature = (items.length
-      ? items.length + ':' + items[0].id + ':' + items[items.length - 1].id
-      : '0') + '|' + JSON.stringify(this._overrides);
+    const signature = items.map((it) => it.id).join(',')
+      + '|' + JSON.stringify(this._overrides);
     if (signature === this._photoSignature) return;
     this._photoSignature = signature;
 
@@ -223,6 +227,7 @@ export class PhotoBubbles {
     for (const item of items) {
       if (!this._textures.has(item.id) && item.dataUrl) {
         const tex = new THREE.Texture();
+        tex.userData.ready = false;
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.generateMipmaps = true;
         tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -243,6 +248,17 @@ export class PhotoBubbles {
             tex.image = img;
           }
           tex.needsUpdate = true;
+          tex.userData.ready = true;
+          for (const b of this.bubbles) {
+            if (b.photoId === item.id) b.photoMat.uniforms.u_hasPhoto.value = 1;
+          }
+        };
+        img.onerror = () => {
+          this._textures.delete(item.id);
+          this._photoSignature = '';
+          for (const b of this.bubbles) {
+            if (b.photoId === item.id) b.photoMat.uniforms.u_hasPhoto.value = 0;
+          }
         };
         img.src = item.dataUrl;
         this._textures.set(item.id, tex);
@@ -256,7 +272,7 @@ export class PhotoBubbles {
       bubble.photoId = item?.id || null;
       const tex = item ? this._textures.get(item.id) : null;
       bubble.photoMat.uniforms.u_map.value = tex;
-      bubble.photoMat.uniforms.u_hasPhoto.value = tex ? 1 : 0;
+      bubble.photoMat.uniforms.u_hasPhoto.value = tex?.userData.ready ? 1 : 0;
     });
   }
 
@@ -294,7 +310,7 @@ export class PhotoBubbles {
         const age = elapsed - this._selectedAt;
         if (age >= 0 && age < 0.9) pulse *= 1 + Math.sin((age / 0.9) * Math.PI) * 0.35;
       }
-      b.holder.scale.setScalar(Math.max(0.001, b.size * pulse * pop));
+      b.holder.scale.setScalar(Math.max(0.001, b.size * pulse * pop * (1 + scatterFactor * 0.55)));
       b.photo.lookAt(camera.position);
       b.shellMat.uniforms.u_time.value = elapsed;
       b.shellMat.uniforms.u_opacity.value = reveal * stagger;
