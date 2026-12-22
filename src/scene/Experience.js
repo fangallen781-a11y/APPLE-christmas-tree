@@ -87,6 +87,7 @@ export class Experience {
     this.onError = options.onError || (() => {});
     this.onSpark = options.onSpark || (() => {});
     this.onCanvasTap = options.onCanvasTap || (() => {});
+    this.onBubbleTap = options.onBubbleTap || (() => false);
     this.onIntroStart = options.onIntroStart || (() => {});
     this.onFirstFrame = options.onFirstFrame || (() => {});
     this._firstFrameRendered = false;
@@ -936,7 +937,14 @@ export class Experience {
       } catch (_) {}
       this.dragging.set(e.pointerId, [e.clientX, e.clientY]);
       if (this.dragging.size === 1) {
-        this.pointerDownMeta = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+        // Lock the bubble under the finger NOW: the tree keeps rotating, so
+        // picking again on pointerup could land on a different bubble.
+        let bubble = null;
+        if (this.introProgress >= 0.72 && this.mode !== 'FOCUS') {
+          this._setPointerNDC(e.clientX, e.clientY);
+          bubble = this.photoBubbles.pickAtNDC(this.camera, this._ndc.x, this._ndc.y);
+        }
+        this.pointerDownMeta = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, bubble };
       } else {
         this.pointerDownMeta = null;
       }
@@ -955,7 +963,8 @@ export class Experience {
 
       if (this.pointerDownMeta) {
         const distFromDown = Math.hypot(e.clientX - this.pointerDownMeta.x, e.clientY - this.pointerDownMeta.y);
-        if (distFromDown > 7) this.pointerDownMeta.moved = true;
+        // Small drift still counts as a tap; a real drag rotates instead.
+        if (distFromDown > 9) this.pointerDownMeta.moved = true;
       }
 
       if (this.dragging.size === 1) {
@@ -975,9 +984,15 @@ export class Experience {
 
     this._onPointerUp = (e) => {
       const meta = this.pointerDownMeta;
-      if (this.dragging.size === 1 && meta && !meta.moved && performance.now() - meta.t < 320) {
+      if (this.dragging.size === 1 && meta && !meta.moved && performance.now() - meta.t < 450) {
         if (e.type === 'pointerup') this.onCanvasTap();
         let handled = false;
+        // Bubble tap first (works in TREE and SCATTER, while rotating):
+        // empty bubble -> place a photo, filled bubble -> view it large.
+        if (meta.bubble && this.mode !== 'FOCUS') {
+          this.photoBubbles.markSelected(meta.bubble.index, this.elapsed);
+          handled = this.onBubbleTap(meta.bubble) !== false;
+        }
         if (
           this.photoWall.shouldRender() &&
           (this.mode === 'SCATTER' || this.mode === 'FOCUS') &&

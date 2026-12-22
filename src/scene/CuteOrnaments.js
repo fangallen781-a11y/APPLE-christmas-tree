@@ -15,6 +15,12 @@ const COUNT = 36;
 // disperses, filling the whole frame with floating gifts like a snow-globe
 // burst (geometry only, no textures). Tiered by quality/mobile below.
 const POOL = 96;
+// Small round bulb lights densely covering the tree (gold/red/teal/white),
+// instanced in one draw call per layer; counts tiered by quality/mobile.
+const BULB_POOL = 360;
+const BULB_COUNTS = { low: 120, medium: 220, high: BULB_POOL };
+// Small gift pile ringing the tree base.
+const BASE_GIFTS = 18;
 
 const PALETTE = {
   red: 0xe23b3b, deepRed: 0xb81f2d, white: 0xfff6ea, cream: 0xffe9c9,
@@ -58,7 +64,8 @@ class Parts {
           const band = Math.floor(g.attributes.uv.getX(i) * 9) % 2;
           c = band ? new THREE.Color(PALETTE.white) : color;
         }
-        col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b;
+        const shade = 0.90 + 0.14 * Math.max(0, g.attributes.normal.getY(i));
+        col[(o + i) * 3] = c.r * shade; col[(o + i) * 3 + 1] = c.g * shade; col[(o + i) * 3 + 2] = c.b * shade;
       }
       o += n;
       g.dispose();
@@ -79,9 +86,12 @@ const torus = (r, t, s = 18) => new THREE.TorusGeometry(r, t, 8, s);
 const capsule = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
 
 function bow(p, color, x, y, z, s = 1) {
-  p.add(torus(0.11, 0.045), color, x - 0.11 * s, y, z, 0.4, 0.5, 0.7, s);
-  p.add(torus(0.11, 0.045), color, x + 0.11 * s, y, z, 0.4, -0.5, -0.7, s);
-  p.add(sph(0.06), PALETTE.gold, x, y, z + 0.03, 0, 0, 0, s);
+  // Flattened loops + ribbon tails + knot: reads as a real tied bow.
+  p.add(torus(0.12, 0.05), color, x - 0.13 * s, y + 0.03 * s, z, 0.35, 0.55, 0.75, s, s * 0.72, s);
+  p.add(torus(0.12, 0.05), color, x + 0.13 * s, y + 0.03 * s, z, 0.35, -0.55, -0.75, s, s * 0.72, s);
+  p.add(box(0.09, 0.24, 0.03), color, x - 0.10 * s, y - 0.16 * s, z + 0.02, 0, 0, 0.35, s);
+  p.add(box(0.09, 0.24, 0.03), color, x + 0.10 * s, y - 0.16 * s, z + 0.02, 0, 0, -0.35, s);
+  p.add(sph(0.065), PALETTE.gold, x, y, z + 0.04, 0, 0, 0, s);
 }
 
 function santaHat(p, main = PALETTE.red) {
@@ -105,18 +115,51 @@ function candyCane(p) {
   bow(p, PALETTE.green, -0.12, 0.28, 0.10, 0.8);
 }
 
+// Rounded-rectangle extrusion: soft bevelled edges instead of a sharp box.
+function roundedBox(w, h, d, r = 0.07) {
+  const shape = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + w - r, y); shape.quadraticCurveTo(x + w, y, x + w, y + r);
+  shape.lineTo(x + w, y + h - r); shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  shape.lineTo(x + r, y + h); shape.quadraticCurveTo(x, y + h, x, y + h - r);
+  shape.lineTo(x, y + r); shape.quadraticCurveTo(x, y, x + r, y);
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.05, d - r * 2), bevelEnabled: true,
+    bevelSize: r * 0.8, bevelThickness: r * 0.8, bevelSegments: 2, curveSegments: 5,
+  });
+  geom.center();
+  return geom;
+}
+
 function gift(p, main, ribbon) {
-  p.add(box(0.56, 0.48, 0.56), main, 0, -0.08, 0);
-  p.add(box(0.62, 0.14, 0.62), main, 0, 0.22, 0);
-  p.add(box(0.14, 0.50, 0.58), ribbon, 0, -0.08, 0);
-  p.add(box(0.58, 0.50, 0.14), ribbon, 0, -0.08, 0);
-  p.add(box(0.15, 0.16, 0.64), ribbon, 0, 0.22, 0);
-  bow(p, ribbon, 0, 0.36, 0, 1.05);
+  // Body + overhanging lid with a darker shadow seam between them.
+  p.add(roundedBox(0.58, 0.46, 0.58), main, 0, -0.10, 0);
+  p.add(box(0.60, 0.045, 0.60), PALETTE.darkBrown, 0, 0.145, 0);
+  p.add(roundedBox(0.66, 0.16, 0.66, 0.06), main, 0, 0.24, 0);
+  // Raised ribbon cross wrapping body and lid, gold pinstripe edges.
+  p.add(box(0.15, 0.48, 0.60), ribbon, 0, -0.10, 0);
+  p.add(box(0.60, 0.48, 0.15), ribbon, 0, -0.10, 0);
+  p.add(box(0.16, 0.18, 0.68), ribbon, 0, 0.24, 0);
+  p.add(box(0.68, 0.18, 0.16), ribbon, 0, 0.24, 0);
+  for (const off of [-0.085, 0.085]) {
+    p.add(box(0.022, 0.48, 0.605), PALETTE.gold, off, -0.10, 0);
+    p.add(box(0.605, 0.48, 0.022), PALETTE.gold, 0, -0.10, off);
+  }
+  // Polka dots on the front face + a hanging gift tag.
+  for (const [dx, dy] of [[-0.19, 0.02], [0.19, 0.02], [-0.19, -0.24], [0.19, -0.24]]) {
+    p.add(sph(0.035), PALETTE.white, dx, dy, 0.29, 0, 0, 0, 1, 1, 0.45);
+  }
+  p.add(box(0.16, 0.11, 0.025), PALETTE.cream, 0.30, 0.10, 0.30, 0, 0.25, -0.35);
+  p.add(sph(0.028), PALETTE.gold, 0.25, 0.16, 0.32);
+  bow(p, ribbon, 0, 0.40, 0, 1.1);
 }
 
 function bell(p) {
   p.add(sph(0.34), PALETTE.gold, 0, -0.05, 0, 0, 0, 0, 1, 1.12, 1);
   p.add(cyl(0.16, 0.40, 0.24), PALETTE.gold, 0, -0.38, 0);
+  p.add(torus(0.39, 0.035, 24), PALETTE.cream, 0, -0.49, 0, Math.PI / 2);
+  p.add(torus(0.345, 0.022, 24), PALETTE.deepRed, 0, -0.16, 0, Math.PI / 2);
   p.add(sph(0.10), PALETTE.deepRed, 0, -0.54, 0);
   p.add(torus(0.13, 0.045), PALETTE.gold, 0, 0.40, 0);
   bow(p, PALETTE.red, 0, 0.30, 0.22, 0.9);
@@ -190,6 +233,8 @@ function bauble(p, main) {
   p.add(cyl(0.13, 0.16, 0.16), PALETTE.gold, 0, 0.32, 0);
   p.add(torus(0.10, 0.03), PALETTE.gold, 0, 0.47, 0);
   p.add(torus(0.36, 0.035, 28), PALETTE.white, 0, -0.08, 0, Math.PI / 2);
+  p.add(torus(0.33, 0.025, 28), PALETTE.gold, 0, 0.10, 0, Math.PI / 2);
+  p.add(torus(0.33, 0.025, 28), PALETTE.gold, 0, -0.26, 0, Math.PI / 2);
   p.add(sph(0.055), PALETTE.white, -0.17, 0.10, 0.31);
   p.add(sph(0.04), PALETTE.gold, 0.18, -0.24, 0.30);
 }
@@ -206,6 +251,45 @@ function gingerbread(p) {
   p.add(sph(0.05), PALETTE.red, 0, -0.08, 0.25);
   p.add(sph(0.05), PALETTE.mint, 0, -0.28, 0.24);
   bow(p, PALETTE.red, 0, 0.08, 0.24, 0.8);
+}
+
+
+function lollipop(p, main, accent) {
+  // Swirl disc on a stick: concentric rings read as spun sugar.
+  p.add(cyl(0.035, 0.035, 0.62, 8), PALETTE.white, 0, -0.42, 0);
+  p.add(sph(0.34, 20, 14), main, 0, 0.16, 0, 0, 0, 0, 1, 1, 0.42);
+  for (const [r, c] of [[0.25, accent], [0.16, main], [0.08, accent]]) {
+    p.add(torus(r, 0.045, 26), c, 0, 0.16, 0.13);
+    p.add(torus(r, 0.045, 26), c, 0, 0.16, -0.13);
+  }
+  p.add(sph(0.055), PALETTE.white, -0.14, 0.34, 0.15);
+  bow(p, PALETTE.mint, 0, -0.16, 0.08, 0.7);
+}
+
+function wrappedCandy(p, main, accent) {
+  // Glossy candy ball with twisted wrapper ends.
+  p.add(sph(0.30, 20, 14), main, 0, 0, 0, 0, 0, 0, 1.12, 0.92, 0.92);
+  p.add(torus(0.29, 0.04, 26), accent, 0, 0, 0, 0, Math.PI / 2.6, 0);
+  p.add(torus(0.29, 0.04, 26), PALETTE.white, 0, 0, 0, 0, -Math.PI / 2.6, 0);
+  for (const side of [-1, 1]) {
+    p.add(cone(0.20, 0.38, 10), accent, side * 0.48, 0.02, 0, 0, 0, side * -Math.PI / 2.15, 1, 1, 0.45);
+    p.add(torus(0.09, 0.035, 14), PALETTE.gold, side * 0.34, 0, 0, 0, Math.PI / 2, 0);
+  }
+  p.add(sph(0.05), PALETTE.white, -0.13, 0.15, 0.26);
+}
+
+function peppermint(p, main) {
+  // Flat pinwheel mint: white disc, coloured wedges, gold rim.
+  p.add(cyl(0.34, 0.34, 0.13, 26), PALETTE.white, 0, 0, 0, Math.PI / 2);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    p.add(box(0.13, 0.30, 0.05), main,
+      Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0.075, 0, 0, a + 0.5);
+    p.add(box(0.13, 0.30, 0.05), main,
+      Math.cos(a) * 0.17, Math.sin(a) * 0.17, -0.075, 0, 0, a + 0.5);
+  }
+  p.add(torus(0.34, 0.035, 30), PALETTE.gold);
+  p.add(sph(0.07), main, 0, 0, 0.09);
 }
 
 const BUILDERS = [
@@ -227,7 +311,187 @@ const BUILDERS = [
   bell,
   (p) => bauble(p, PALETTE.red),
   (p) => stocking(p, PALETTE.green),
+  (p) => lollipop(p, PALETTE.red, PALETTE.white),
+  (p) => wrappedCandy(p, PALETTE.pink, PALETTE.white),
+  (p) => lollipop(p, PALETTE.mint, PALETTE.white),
+  (p) => wrappedCandy(p, PALETTE.sky, PALETTE.cream),
+  (p) => peppermint(p, PALETTE.red),
+  (p) => bauble(p, PALETTE.gold),
+  (p) => bauble(p, PALETTE.cream),
+  (p) => bauble(p, PALETTE.mint),
+  (p) => wrappedCandy(p, PALETTE.purple, PALETTE.pink),
+  (p) => peppermint(p, PALETTE.mint),
 ];
+
+// Decoration mix (builder indices, cycled): large pieces (hats/gifts/snowman/
+// bear/gingerbread) are only 7 of 35 — about half the previous share — while
+// candies (canes, lollipops, wrapped sweets, peppermints) are 17 of 35 and
+// the rest are baubles/bells/stocking/star. The same cycle drives the
+// scatter pool, so the bloom keeps the same proportions.
+const PATTERN = [
+  1, 22, 18, 16, 19, 11, 13, 7, 5, 20,
+  4, 21, 24, 1, 3, 25, 22, 2, 23, 18,
+  26, 16, 0, 13, 11, 27, 6, 19, 5, 20,
+  10, 21, 18, 9, 12,
+];
+const LARGE_BUILDERS = new Set([0, 2, 4, 6, 9, 10, 12, 14]);
+
+
+// Dense small round lights over the whole cone plus a denser double-helix
+// garland strand, like the reference trees. One instanced draw for the
+// cores and one additive halo layer; twinkle, back-side shrink, intro
+// reveal and bloom flight all run in the vertex shader. No textures.
+const BULB_VS = /* glsl */ `
+uniform float u_time;
+uniform float u_intro;
+uniform float u_scatter;
+uniform float u_camAngle;
+uniform float u_halo;
+in vec3 aPos;
+in vec3 aScatter;
+in vec3 aColor;
+in vec4 aMisc; // size, phase, angle, delay
+out vec3 v_color;
+out float v_alpha;
+out float v_shade;
+void main() {
+  float size = aMisc.x;
+  float phase = aMisc.y;
+  float raw = clamp((u_scatter - aMisc.w) / max(0.001, 1.0 - aMisc.w), 0.0, 1.0);
+  float fly = raw * raw * (3.0 - 2.0 * raw);
+  float facing = 0.10 + 0.90 * smoothstep(-0.85, 0.25, cos(aMisc.z - u_camAngle));
+  facing = mix(facing, 1.0, fly);
+  float reveal = smoothstep(0.35 + fract(phase * 0.37) * 0.35, 0.85, u_intro);
+  float twinkle = 0.80 + 0.34 * (0.5 + 0.5 * sin(u_time * (1.6 + fract(phase) * 1.8) + phase * 17.0));
+  float s = size * facing * reveal * mix(1.0, 1.7, fly) * (u_halo > 0.5 ? 3.1 : twinkle);
+  vec3 center = mix(aPos, aScatter, fly);
+  center.y += sin(u_time * 0.7 + phase * 9.0) * 0.03 * (1.0 + fly * 6.0);
+  vec3 p = center + position * s;
+  v_color = aColor;
+  v_alpha = reveal * facing * (u_halo > 0.5 ? 0.16 * twinkle : 1.0);
+  v_shade = (0.72 + 0.38 * max(0.0, normal.y) + 0.25 * twinkle) * (1.0 + fly * 0.38);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}
+`;
+const BULB_FS = /* glsl */ `
+in vec3 v_color;
+in float v_alpha;
+in float v_shade;
+out vec4 fragColor;
+void main() {
+  if (v_alpha <= 0.003) discard;
+  fragColor = vec4(v_color * v_shade, v_alpha);
+}
+`;
+
+class BulbLights {
+  constructor(rand) {
+    const pos = new Float32Array(BULB_POOL * 3);
+    const scat = new Float32Array(BULB_POOL * 3);
+    const col = new Float32Array(BULB_POOL * 3);
+    const misc = new Float32Array(BULB_POOL * 4);
+    const colors = [
+      [0xffc95e, 0.40], [0xff5a4e, 0.20], [0x3fd6c4, 0.20], [0xfff3dd, 0.20],
+    ];
+    const pick = () => {
+      let r = rand();
+      for (const [hex, w] of colors) { if ((r -= w) <= 0) return new THREE.Color(hex); }
+      return new THREE.Color(0xffc95e);
+    };
+    const rows = [];
+    for (let i = 0; i < BULB_POOL; i++) {
+      let x, y, z, angle;
+      if (i % 12 < 5) {
+        // Garland strand: bulbs threaded along the double helix ribbon.
+        const t = Math.pow(rand(), 0.92);
+        const shift = (i % 2) * Math.PI;
+        const r = 3.72 * Math.pow(Math.max(0, 1 - t), 0.90) + 0.14 + rand() * 0.16;
+        angle = TAU * 4.85 * t + 0.35 + shift + (rand() - 0.5) * 0.14;
+        y = 0.88 + 8.62 * t + (rand() - 0.5) * 0.16;
+        x = Math.cos(angle) * r; z = Math.sin(angle) * r;
+      } else {
+        // Cone surface fill, slightly proud of the needles.
+        y = 1.05 + Math.pow(rand(), 0.88) * 7.95;
+        const r = 3.72 * (9.5 - y) / 8.62 + 0.10 + rand() * 0.20;
+        angle = i * 2.399963 + rand() * 0.5;
+        x = Math.cos(angle) * r; z = Math.sin(angle) * r;
+      }
+      const sa = rand() * TAU;
+      const sr = 2.6 + Math.pow(rand(), 0.72) * 7.2;
+      const c = pick();
+      rows.push({
+        x, y, z, angle, c,
+        sx: Math.cos(sa) * sr, sy: 0.3 + Math.pow(rand(), 0.9) * 10.6, sz: Math.sin(sa) * sr,
+        size: rand() < 0.13 ? 0.105 + rand() * 0.055 : 0.045 + rand() * 0.045,
+        phase: rand() * 10, delay: rand() * 0.38,
+      });
+    }
+    // Deterministic shuffle so lower tiers keep the same mix and coverage.
+    for (let i = rows.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+    }
+    rows.forEach((row, i) => {
+      pos.set([row.x, row.y, row.z], i * 3);
+      scat.set([row.sx, row.sy, row.sz], i * 3);
+      col.set([row.c.r, row.c.g, row.c.b], i * 3);
+      misc.set([row.size, row.phase, row.angle, row.delay], i * 4);
+    });
+    const base = new THREE.SphereGeometry(1, 10, 8);
+    const geom = new THREE.InstancedBufferGeometry();
+    geom.index = base.index;
+    geom.setAttribute('position', base.attributes.position);
+    geom.setAttribute('normal', base.attributes.normal);
+    geom.setAttribute('aPos', new THREE.InstancedBufferAttribute(pos, 3));
+    geom.setAttribute('aScatter', new THREE.InstancedBufferAttribute(scat, 3));
+    geom.setAttribute('aColor', new THREE.InstancedBufferAttribute(col, 3));
+    geom.setAttribute('aMisc', new THREE.InstancedBufferAttribute(misc, 4));
+    geom.instanceCount = BULB_POOL;
+    this.geometry = geom;
+    this.uniforms = {
+      u_time: { value: 0 }, u_intro: { value: 0 },
+      u_scatter: { value: 0 }, u_camAngle: { value: 0 },
+      u_halo: { value: 0 },
+    };
+    const make = (halo) => new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: { ...this.uniforms, u_halo: { value: halo } },
+      vertexShader: BULB_VS, fragmentShader: BULB_FS,
+      transparent: true, depthWrite: false,
+      blending: halo ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    // Share uniform objects so one update drives both layers.
+    this.coreMat = make(0);
+    this.haloMat = make(1);
+    for (const k of ['u_time', 'u_intro', 'u_scatter', 'u_camAngle']) {
+      this.haloMat.uniforms[k] = this.coreMat.uniforms[k];
+    }
+    this.halo = new THREE.Mesh(geom, this.haloMat);
+    this.core = new THREE.Mesh(geom, this.coreMat);
+    this.halo.frustumCulled = this.core.frustumCulled = false;
+    this.halo.renderOrder = 3;
+    this.core.renderOrder = 4;
+    this.group = new THREE.Group();
+    this.group.add(this.halo, this.core);
+  }
+
+  update(elapsed, camAngle, introProgress, scatterFactor, quality, mobile) {
+    const u = this.coreMat.uniforms;
+    u.u_time.value = elapsed;
+    u.u_intro.value = introProgress;
+    u.u_scatter.value = scatterFactor;
+    u.u_camAngle.value = camAngle;
+    this.geometry.instanceCount = quality === 'low'
+      ? BULB_COUNTS.low
+      : (mobile || quality === 'medium' ? BULB_COUNTS.medium : BULB_COUNTS.high);
+  }
+
+  dispose() {
+    this.geometry.dispose();
+    this.coreMat.dispose();
+    this.haloMat.dispose();
+  }
+}
 
 export class CuteOrnaments {
   constructor() {
@@ -243,7 +507,7 @@ export class CuteOrnaments {
     };
 
     const material = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.42, metalness: 0.08,
+      vertexColors: true, roughness: 0.34, metalness: 0.14,
       emissive: 0x1a120a, emissiveIntensity: 0.55,
     });
     this._material = material;
@@ -267,7 +531,7 @@ export class CuteOrnaments {
       const radius = 3.72 * (9.5 - y) / 8.62 + 0.38;
       const angle = i * 2.399963 + 0.7;
       const scale = 0.40 + ((i * 37) % 10) * 0.016 + (1 - t) * 0.10;
-      this._addOrnament((i * 7) % BUILDERS.length,
+      this._addOrnament(PATTERN[i % PATTERN.length],
         Math.cos(angle) * radius, y, Math.sin(angle) * radius, scale, angle, false);
     }
     // Scatter-only extras: born on the tree cone, fly out on bloom.
@@ -277,13 +541,26 @@ export class CuteOrnaments {
       const radius = 3.72 * (9.5 - y) / 8.62 + 0.38;
       const angle = this._rand() * TAU;
       const scale = 0.34 + this._rand() * 0.30;
-      this._addOrnament((i * 7) % BUILDERS.length,
+      this._addOrnament(PATTERN[(i - 1) % PATTERN.length],
         Math.cos(angle) * radius, y, Math.sin(angle) * radius, scale, angle, false);
     }
+    // Small gift pile ringing the base, two loose rows like the reference.
+    const giftBuilders = [2, 9, 14];
+    for (let i = 0; i < BASE_GIFTS; i++) {
+      const inner = i >= 12;
+      const angle = (i / (inner ? 6 : 12)) * TAU + (inner ? 0.45 : 0.12) + this._rand() * 0.22;
+      const radius = inner ? 2.55 + this._rand() * 0.4 : 3.35 + this._rand() * 0.85;
+      const scale = inner ? 0.42 + this._rand() * 0.16 : 0.52 + this._rand() * 0.26;
+      this._addOrnament(giftBuilders[i % giftBuilders.length],
+        Math.cos(angle) * radius, 0.30 + scale * 0.32, Math.sin(angle) * radius,
+        scale, angle, false, true);
+    }
+    this.bulbs = new BulbLights(this._rand);
+    this.group.add(this.bulbs.group);
     this.group.visible = false;
   }
 
-  _addOrnament(builderIndex, x, y, z, scale, angle, hero) {
+  _addOrnament(builderIndex, x, y, z, scale, angle, hero, base = false) {
     const key = builderIndex % BUILDERS.length;
     if (!this._geomCache.has(key)) {
       const parts = new Parts();
@@ -300,7 +577,8 @@ export class CuteOrnaments {
     const sr = 3.0 + Math.pow(this._rand(), 0.72) * 6.8;
     const sy = 0.35 + Math.pow(this._rand(), 0.9) * 10.4;
     this.items.push({
-      mesh, x, y, z, scale, angle, hero,
+      mesh, x, y, z, angle, hero, base,
+      scale: hero || base ? scale : scale * (LARGE_BUILDERS.has(key) ? 0.86 : 0.96),
       sx: Math.cos(sa) * sr, sy, sz: Math.sin(sa) * sr,
       scatterScale: 0.95 + this._rand() * 1.15,
       delay: this._rand() * 0.38,
@@ -320,6 +598,7 @@ export class CuteOrnaments {
     const treeCount = quality === 'low' ? 18 : (mobile || quality === 'medium' ? 26 : COUNT);
     const scatterCount = quality === 'low' ? 40 : (mobile || quality === 'medium' ? 64 : POOL);
     const visibleCount = scatterFactor > 0.01 ? scatterCount : treeCount;
+    const baseCount = quality === 'low' ? 8 : (mobile || quality === 'medium' ? 12 : BASE_GIFTS);
     // Ornaments render in the overlay scene, so shrink the ones on the far
     // side of the tree instead of letting them show through the particles.
     camera.getWorldDirection(this._camDir);
@@ -330,7 +609,9 @@ export class CuteOrnaments {
       // Stride order keeps a balanced mix of types at lower tiers; scatter
       // extras (i >= COUNT) join in index order as the bloom opens.
       const rank = i < COUNT ? (i * 13) % COUNT : i;
-      it.mesh.visible = it.hero || rank < visibleCount;
+      it.mesh.visible = it.hero || (it.base
+        ? (i - POOL) < baseCount
+        : rank < visibleCount);
       if (!it.mesh.visible) continue;
 
       const stagger = THREE.MathUtils.smoothstep(introProgress, 0.5 + (i % 18) * 0.016, 0.78 + (i % 18) * 0.016);
@@ -338,7 +619,9 @@ export class CuteOrnaments {
       let facing = 1;
       if (!it.hero) {
         let d = Math.cos(it.angle - camAngle);
-        facing = 0.12 + 0.88 * THREE.MathUtils.smoothstep(d, -0.85, 0.25);
+        facing = it.base
+          ? 0.45 + 0.55 * THREE.MathUtils.smoothstep(d, -0.85, 0.25)
+          : 0.12 + 0.88 * THREE.MathUtils.smoothstep(d, -0.85, 0.25);
       }
       // Bloom flight: per-piece delay, elastic overshoot out, smooth return.
       const raw = THREE.MathUtils.clamp((scatterFactor - it.delay) / (1 - it.delay), 0, 1);
@@ -347,7 +630,7 @@ export class CuteOrnaments {
       const breathe = 1 + Math.sin(elapsed * 1.1 + it.phase) * 0.035;
       const facingMix = facing + (1 - facing) * fly;
       // Extras pop in only as the bloom opens; tree pieces grow a little.
-      const born = i < COUNT ? 1 : THREE.MathUtils.smoothstep(scatterFactor, it.delay, it.delay + 0.34);
+      const born = (i < COUNT || it.base) ? 1 : THREE.MathUtils.smoothstep(scatterFactor, it.delay, it.delay + 0.34);
       const sizeMix = 1 + (it.scatterScale - 1) * fly;
       const s = Math.max(0.001, it.scale * pop * breathe * facingMix * sizeMix * born * reveal);
       it.mesh.scale.setScalar(s);
@@ -365,10 +648,12 @@ export class CuteOrnaments {
         it.tilt + Math.sin(elapsed * 0.9 + it.phase) * 0.10 + elapsed * it.spinZ * fly,
       );
     }
+    this.bulbs.update(elapsed, camAngle, introProgress, scatterFactor, quality, mobile);
   }
 
   dispose() {
     for (const geom of this._geomCache.values()) geom.dispose();
     this._material.dispose();
+    this.bulbs.dispose();
   }
 }

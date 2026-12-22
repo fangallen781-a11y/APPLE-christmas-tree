@@ -142,6 +142,7 @@ out vec3 v_color;
 out float v_phase;
 out float v_speed;
 out float v_rippleBoost;
+out float v_scatterGlow;
 flat out int v_kind;
 
 vec2 rot2(vec2 v, float a) {
@@ -292,6 +293,9 @@ void main() {
     }
   }
 
+  // 星云散开态增亮：粒子摊开后密度下降，补亮度与辉光，聚合自动恢复。
+  v_scatterGlow = (kind == 4 || kind == 5 || kind == 12) ? morph * 0.25 : morph;
+
   // 4. 点击 / 捏合触发的 3D 星光脉冲波纹
   v_rippleBoost = introLead;
   if (u_pulseStrength > 0.001 && kind != 4 && kind != 5 && kind != 12) {
@@ -333,6 +337,7 @@ void main() {
   else if (kind == 5) sz *= 1.25;
 
   if (v_rippleBoost > 0.01) sz *= 1.0 + min(0.55, v_rippleBoost * 0.30);
+  sz *= 1.0 + v_scatterGlow * 0.14;
 
   float maxSize = (kind == 6) ? 96.0
     : ((kind == 12) ? 52.0
@@ -394,6 +399,7 @@ in vec3 v_color;
 in float v_phase;
 in float v_speed;
 in float v_rippleBoost;
+in float v_scatterGlow;
 flat in int v_kind;
 
 out vec4 fragColor;
@@ -454,7 +460,10 @@ void main() {
     gain = 0.75;
   }
 
-  vec3 emission = v_color * glow;
+  // Scatter glow: wider halo + brighter core, soft-capped below to
+  // avoid blowing out where particles overlap.
+  glow += v_scatterGlow * 0.11 * exp(-rr * 2.1);
+  vec3 emission = v_color * glow * (1.0 + v_scatterGlow * 0.52);
   if (v_kind == 11) {
     emission += vec3(1.0, 0.94, 0.95) * 0.50 * exp(-rr * 40.0);
   }
@@ -463,7 +472,9 @@ void main() {
   }
 
   float normalization = (v_kind == 6) ? 1.0 : u_densityNormalizer;
-  fragColor = vec4(emission * pulse * gain * normalization, 1.0);
+  vec3 lit = emission * pulse * gain * normalization;
+  lit = lit / (1.0 + v_scatterGlow * 0.16 * lit);
+  fragColor = vec4(lit, 1.0);
 }
 `;
 

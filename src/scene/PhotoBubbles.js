@@ -93,6 +93,16 @@ export class PhotoBubbles {
     this.bubbles = [];
     this._photoSignature = '';
     this._textures = new Map();
+    // Per-bubble photo assignment chosen by tapping a bubble; persisted
+    // locally only (photo ids live in this device's IndexedDB).
+    this._overrides = {};
+    try {
+      this._overrides = JSON.parse(localStorage.getItem('galaxy_tree_bubble_photos') || '{}') || {};
+    } catch (_) { this._overrides = {}; }
+    this._selectedIndex = -1;
+    this._selectedAt = -10;
+    this._raycaster = new THREE.Raycaster();
+    this._ndc = new THREE.Vector2();
     this._look = new THREE.Object3D();
 
     const shellGeom = new THREE.SphereGeometry(1, 40, 28);
@@ -149,12 +159,57 @@ export class PhotoBubbles {
     this.group.visible = false;
   }
 
+  // Assign a specific photo to a specific bubble (tap-to-place). The photo
+  // itself stays in this device's IndexedDB; only the id mapping is kept.
+  assignPhoto(index, photoId) {
+    if (photoId) this._overrides[index] = photoId;
+    else delete this._overrides[index];
+    try {
+      localStorage.setItem('galaxy_tree_bubble_photos', JSON.stringify(this._overrides));
+    } catch (_) {}
+    this._photoSignature = ''; // force re-sync on next frame
+  }
+
+  // Ray-sphere pick against visible bubbles with a forgiving tap radius.
+  // Positions are read live, so it works while the tree is rotating; the
+  // caller locks the candidate on pointerdown so a moving bubble is still
+  // the one the finger landed on. Returns { index, photoId } or null.
+  pickAtNDC(camera, ndcX, ndcY) {
+    if (!this.group.visible) return null;
+    this._ndc.set(ndcX, ndcY);
+    this._raycaster.setFromCamera(this._ndc, camera);
+    const ray = this._raycaster.ray;
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < this.bubbles.length; i++) {
+      const b = this.bubbles[i];
+      if (!b.holder.visible) continue;
+      const center = b.holder.position;
+      const radius = Math.max(0.42, b.holder.scale.x * 1.45);
+      const toCenter = center.clone().sub(ray.origin);
+      const t = toCenter.dot(ray.direction);
+      if (t < 0) continue;
+      const closest = ray.origin.clone().addScaledVector(ray.direction, t);
+      const d = closest.distanceTo(center);
+      if (d <= radius && t < bestDist) {
+        bestDist = t;
+        best = { index: i, photoId: b.photoId };
+      }
+    }
+    return best;
+  }
+
+  markSelected(index, elapsed) {
+    this._selectedIndex = index;
+    this._selectedAt = elapsed;
+  }
+
   // Sync bubble photos with the photo wall items (id + dataUrl).
   setPhotos(items) {
     // Cheap change check, no per-frame allocation in the hot loop.
-    const signature = items.length
+    const signature = (items.length
       ? items.length + ':' + items[0].id + ':' + items[items.length - 1].id
-      : '0';
+      : '0') + '|' + JSON.stringify(this._overrides);
     if (signature === this._photoSignature) return;
     this._photoSignature = signature;
 
@@ -194,8 +249,10 @@ export class PhotoBubbles {
       }
     }
 
+    const byId = new Map(items.map((it) => [it.id, it]));
     this.bubbles.forEach((bubble, i) => {
-      const item = items.length ? items[i % items.length] : null;
+      const override = this._overrides[i] ? byId.get(this._overrides[i]) : null;
+      const item = override || (items.length ? items[i % items.length] : null);
       bubble.photoId = item?.id || null;
       const tex = item ? this._textures.get(item.id) : null;
       bubble.photoMat.uniforms.u_map.value = tex;
@@ -228,7 +285,12 @@ export class PhotoBubbles {
       // spiral, then breathe gently (animation studied from Timo8848, MIT).
       const stagger = THREE.MathUtils.smoothstep(introProgress, 0.55 + i * 0.018, 0.78 + i * 0.018);
       const pop = stagger * (1 + Math.sin(Math.min(1, stagger) * Math.PI) * 0.18);
-      const pulse = 1 + Math.sin(elapsed * 0.9 + b.phase) * 0.03;
+      let pulse = 1 + Math.sin(elapsed * 0.9 + b.phase) * 0.03;
+      // Tap feedback: the tapped bubble swells briefly.
+      if (i === this._selectedIndex) {
+        const age = elapsed - this._selectedAt;
+        if (age >= 0 && age < 0.9) pulse *= 1 + Math.sin((age / 0.9) * Math.PI) * 0.35;
+      }
       b.holder.scale.setScalar(Math.max(0.001, b.size * pulse * pop));
       b.photo.lookAt(camera.position);
       b.shellMat.uniforms.u_time.value = elapsed;

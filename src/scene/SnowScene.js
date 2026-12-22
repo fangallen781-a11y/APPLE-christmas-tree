@@ -57,20 +57,47 @@ void main() {
   float twinkle = 0.65 + 0.35 * sin(u_time * 2.0 + hash(cell + 7.0) * 40.0);
   col += vec3(0.85, 0.92, 1.0) * star * twinkle * smoothstep(0.04, 0.4, h) * 0.8;
 
-  // 极光光带：方位角波浪决定带心高度，竖向射线条纹流动
+  // 极光（按真实极光形态）：帘幕褶皱 + 竖向射线 + 底部锐亮边。
+  // 真实分层：下缘最亮的绿边、强时带紫粉下缘，中段绿，向上青蓝，
+  // 顶部紫红渐隐；帘幕下边是波浪褶皱，射线沿磁力线竖直条纹缓慢流动。
   float ang = atan(d.z, d.x);
-  float wave = sin(ang * 2.0 + u_time * 0.07) * 0.10
-             + sin(ang * 5.0 - u_time * 0.11) * 0.045;
-  float bandCenter = 0.52 + wave;
-  float band = exp(-pow((h - bandCenter) * 4.6, 2.0));
-  float band2 = exp(-pow((h - bandCenter - 0.20) * 6.5, 2.0)) * 0.55;
-  float wave3 = sin(ang * 3.0 + u_time * 0.05 + 2.1) * 0.07;
-  float band3 = exp(-pow((h - 0.78 - wave3) * 7.5, 2.0)) * 0.4;
-  float rays = 0.55 + 0.45 * sin(ang * 46.0 + sin(ang * 7.0 + u_time * 0.16) * 3.2 + u_time * 0.22);
-  float curtain = (band + band2) * rays * smoothstep(0.10, 0.34, h) + band3 * (0.4 + 0.6 * rays);
-  vec3 auroraCol = mix(vec3(0.10, 0.85, 0.45), vec3(0.10, 0.55, 0.85), clamp((h - 0.35) * 1.8, 0.0, 1.0));
-  auroraCol = mix(auroraCol, vec3(0.45, 0.25, 0.80), smoothstep(0.62, 0.95, h) * 0.55);
-  col += auroraCol * curtain * 0.34 * u_aurora;
+  float breathe = 0.82 + 0.18 * sin(u_time * 0.13) + 0.08 * sin(u_time * 0.041 + 1.7);
+  vec3 aurora = vec3(0.0);
+  // 三层帘幕：主帘最大最亮，后两层更高更淡，错位流动
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float layerWeight = i == 0 ? 1.0 : (i == 1 ? 0.52 : 0.30);
+    float speed = 0.055 + fi * 0.021;
+    // 帘幕下边高度：大波浪 + 褶皱，整体压低让极光占更大天空
+    float edge = 0.235 + fi * 0.17
+      + sin(ang * 2.0 + u_time * speed + fi * 1.9) * 0.075
+      + sin(ang * 5.0 - u_time * speed * 1.6 + fi) * 0.038
+      + sin(ang * 11.0 + u_time * speed * 2.3) * 0.016;
+    float above = h - edge;
+    if (above < -0.03) continue;
+    // 竖向射线：高频条纹被褶皱相位调制，缓慢横移 + 亮度闪烁
+    float fold = sin(ang * 3.0 + u_time * speed * 1.3 + fi * 2.2) * 2.4
+               + sin(ang * 7.0 - u_time * speed) * 1.1;
+    float rays = pow(0.5 + 0.5 * sin(ang * 88.0 + fold * 3.0 + u_time * 0.10), 2.6);
+    float raysFine = pow(0.5 + 0.5 * sin(ang * 190.0 - fold * 5.0 - u_time * 0.16), 4.0);
+    float rayMix = 0.38 + 0.62 * rays + 0.35 * raysFine;
+    // 高度包络：底部锐亮边 + 向上指数衰减的帘身
+    float lowerEdge = exp(-pow(above * 26.0, 2.0)) * 1.55;
+    float body = exp(-max(above, 0.0) * (3.1 - fi * 0.35)) * smoothstep(-0.025, 0.012, above);
+    float curtain = (lowerEdge + body * 0.85) * rayMix;
+    // 颜色分层（相对下边高度）：紫粉下缘 -> 亮绿 -> 青蓝 -> 紫 -> 红顶
+    vec3 cLow = vec3(0.62, 0.30, 0.78);   // 氮的紫粉下缘
+    vec3 cGreen = vec3(0.16, 0.95, 0.42); // 氧绿主帘
+    vec3 cTeal = vec3(0.10, 0.72, 0.78);
+    vec3 cPurple = vec3(0.42, 0.26, 0.82);
+    vec3 cRed = vec3(0.78, 0.24, 0.34);   // 高空红顶
+    vec3 layerCol = mix(cLow, cGreen, smoothstep(0.0, 0.045, above));
+    layerCol = mix(layerCol, cTeal, smoothstep(0.10, 0.30, above));
+    layerCol = mix(layerCol, cPurple, smoothstep(0.28, 0.52, above));
+    layerCol = mix(layerCol, cRed, smoothstep(0.48, 0.78, above));
+    aurora += layerCol * curtain * layerWeight;
+  }
+  col += aurora * 0.42 * breathe * u_aurora * smoothstep(0.05, 0.20, h);
 
   // 月亮：固定方位的圆盘 + 光晕（默认视角右上）
   vec3 moonDir = normalize(vec3(0.48, 0.58, 0.72));
@@ -223,8 +250,8 @@ export class SnowScene {
     for (let i = 0; i < TREE_COUNT; i++) {
       const row = i % 2;
       const ang = (i / TREE_COUNT) * Math.PI * 2 + rand() * 0.09;
-      const radius = row === 0 ? 25 + rand() * 6 : 34 + rand() * 11;
-      const hgt = (row === 0 ? 4.6 : 6.4) + rand() * 3.4;
+      const radius = row === 0 ? 29 + rand() * 6 : 39 + rand() * 11;
+      const hgt = (row === 0 ? 2.9 : 4.0) + rand() * 2.1;
       const wid = hgt * (0.30 + rand() * 0.08);
       const x = Math.cos(ang) * radius;
       const z = Math.sin(ang) * radius;
@@ -265,7 +292,7 @@ export class SnowScene {
     for (let i = 0; i < MOUNTAINS; i++) {
       const ang = (i / MOUNTAINS) * Math.PI * 2 + rand() * 0.16;
       const radius = 52 + rand() * 14;
-      const hgt = 9 + rand() * 8;
+      const hgt = 7 + rand() * 6;
       const wid = 13 + rand() * 10;
       const x = Math.cos(ang) * radius;
       const z = Math.sin(ang) * radius;
@@ -365,9 +392,144 @@ export class SnowScene {
     this.snowPoints.frustumCulled = false;
     this.group.add(this.snowPoints);
     this.snowCount = SNOW_MAX;
+
+    // 圣诞老人驯鹿雪橇：几何剪影飞在极光右侧天空（无贴图）
+    this.sleigh = this._buildSleigh();
+    this.group.add(this.sleigh.group);
+  }
+
+  // Santa + sleigh + reindeer as a dark geometry silhouette with warm rim
+  // accents, flying across the aurora on the right side of the sky.
+  // Built facing -x (screen-right in the default view); legs gallop,
+  // heads bob, Santa waves, gold sparkle trail streams behind.
+  _buildSleigh() {
+    const g = new THREE.Group();
+    const dark = new THREE.MeshBasicMaterial({ color: 0x141c2e, depthWrite: false, depthTest: false });
+    const red = new THREE.MeshBasicMaterial({ color: 0x8e2233, depthWrite: false, depthTest: false });
+    const gold = new THREE.MeshBasicMaterial({ color: 0xd9a441, depthWrite: false, depthTest: false });
+    const cream = new THREE.MeshBasicMaterial({ color: 0xe8dcc4, depthWrite: false, depthTest: false });
+    const mats = [dark, red, gold, cream];
+    const add = (parent, geom, mat, x, y, z, rz = 0, sx = 1, sy = sx, sz = sx) => {
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.z = rz;
+      mesh.scale.set(sx, sy, sz);
+      mesh.renderOrder = -12;
+      mesh.frustumCulled = false;
+      parent.add(mesh);
+      return mesh;
+    };
+    const sph = (r) => new THREE.SphereGeometry(r, 12, 9);
+    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const cyl = (rt, rb, h) => new THREE.CylinderGeometry(rt, rb, h, 8);
+    const cone = (r, h) => new THREE.ConeGeometry(r, h, 10);
+    const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8);
+
+    // --- sleigh body (rear, +x side) ---
+    const sleigh = new THREE.Group();
+    sleigh.position.set(3.4, 0, 0);
+    g.add(sleigh);
+    add(sleigh, box(2.6, 0.85, 1.15), red, 0, 0, 0);
+    add(sleigh, box(2.75, 0.22, 1.28), gold, 0, 0.48, 0);
+    add(sleigh, sph(0.62), red, -1.25, 0.28, 0, 0, 1, 0.85, 0.92); // curled front
+    add(sleigh, sph(0.30), gold, -1.72, 0.72, 0);                    // front curl knob
+    // runners + struts
+    for (const zz of [-0.5, 0.5]) {
+      add(sleigh, box(3.4, 0.10, 0.10), gold, -0.15, -0.95, zz);
+      add(sleigh, box(0.85, 0.10, 0.10), gold, -1.95, -0.72, zz, 0.65);
+      add(sleigh, box(0.10, 0.55, 0.10), dark, -0.95, -0.68, zz);
+      add(sleigh, box(0.10, 0.55, 0.10), dark, 0.85, -0.68, zz);
+    }
+    // gift sack behind Santa
+    add(sleigh, sph(0.78), dark, 1.05, 0.72, 0, 0, 1, 1.1, 0.95);
+    add(sleigh, box(0.55, 0.55, 0.55), gold, 1.35, 1.45, 0.1, 0.4);
+    add(sleigh, box(0.42, 0.42, 0.42), red, 0.72, 1.52, -0.15, -0.3);
+
+    // --- Santa seated, waving ---
+    const santa = new THREE.Group();
+    santa.position.set(0.05, 0.55, 0);
+    sleigh.add(santa);
+    add(santa, cap(0.52, 0.55), red, 0, 0.55, 0, 0.12);              // coat body
+    add(santa, sph(0.40), cream, -0.08, 1.42, 0);                    // head
+    add(santa, cone(0.42, 0.95), cream, -0.30, 0.95, 0, 0, 1, 1, 0.8); // beard
+    add(santa, cone(0.40, 0.85), red, 0.10, 1.95, 0, -0.35);         // hat
+    add(santa, sph(0.14), cream, 0.42, 2.28, 0);                     // pom
+    add(santa, cyl(0.42, 0.44, 0.20), cream, 0, 1.68, 0);            // hat brim
+    add(santa, cap(0.17, 0.55), red, -0.45, 0.18, 0.28, 1.15);       // leg
+    const arm = new THREE.Group();
+    arm.position.set(-0.18, 1.05, 0.42);
+    santa.add(arm);
+    add(arm, cap(0.16, 0.62), red, -0.25, 0.42, 0, 0.55);            // waving arm
+    add(arm, sph(0.17), cream, -0.58, 0.82, 0);                      // mitten
+
+    // --- reindeer team ahead (-x), galloping ---
+    const deer = [];
+    const deerSpots = [
+      { x: -1.6, z: 0.85, s: 1.0 }, { x: -1.6, z: -0.85, s: 1.0 },
+      { x: -5.4, z: 0, s: 1.08 },
+    ];
+    for (const spot of deerSpots) {
+      const d = new THREE.Group();
+      d.position.set(spot.x, 0.15, spot.z);
+      d.scale.setScalar(spot.s);
+      g.add(d);
+      add(d, cap(0.46, 1.15), dark, 0, 0, 0, Math.PI / 2);           // body
+      add(d, cap(0.26, 0.55), dark, -0.95, 0.42, 0, 0.85);           // neck
+      const head = new THREE.Group();
+      head.position.set(-1.35, 0.78, 0);
+      d.add(head);
+      add(head, sph(0.34), dark, 0, 0, 0, 0, 1.25, 0.9, 0.8);
+      add(head, sph(0.13), red, -0.46, -0.05, 0);                     // glowing nose
+      for (const zz of [-0.16, 0.16]) {
+        // antlers: main beam + tines
+        add(head, cyl(0.035, 0.05, 0.95), cream, 0.28, 0.55, zz, -0.55);
+        add(head, cyl(0.025, 0.035, 0.55), cream, 0.05, 0.62, zz, 0.5);
+        add(head, cyl(0.02, 0.03, 0.45), cream, 0.48, 0.88, zz, -1.0);
+      }
+      add(d, sph(0.16), gold, -0.72, 0.18, 0);                       // bell
+      const legs = [];
+      for (const [lx, lz] of [[-0.62, 0.30], [-0.62, -0.30], [0.62, 0.30], [0.62, -0.30]]) {
+        const leg = new THREE.Group();
+        leg.position.set(lx, -0.38, lz);
+        d.add(leg);
+        add(leg, cap(0.11, 0.72), dark, 0, -0.45, 0);
+        legs.push(leg);
+      }
+      deer.push({ group: d, head, legs, phase: deer.length * 1.7 });
+    }
+    // reins from sleigh front to the team
+    for (const zz of [-0.55, 0.55]) {
+      const rein = add(g, cyl(0.022, 0.022, 4.6), gold, -0.1, 0.78, zz, Math.PI / 2 - 0.06);
+      rein.rotation.y = zz > 0 ? 0.10 : -0.10;
+    }
+    // sparkle trail streaming behind the sleigh (+x)
+    const TRAIL = 130;
+    const tPos = new Float32Array(TRAIL * 3);
+    let seed = 777;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < TRAIL; i++) {
+      const t = i / TRAIL;
+      tPos[i * 3] = 5.6 + t * 11 + (rnd() - 0.5) * 0.8;
+      tPos[i * 3 + 1] = -0.4 + Math.sin(t * 5.2) * 0.55 * t + (rnd() - 0.5) * (0.5 + t * 1.6);
+      tPos[i * 3 + 2] = (rnd() - 0.5) * (0.6 + t * 2.0);
+    }
+    const trailGeom = new THREE.BufferGeometry();
+    trailGeom.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+    const trailMat = new THREE.PointsMaterial({
+      color: 0xffd98a, size: 0.30, transparent: true, opacity: 0.85,
+      depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const trail = new THREE.Points(trailGeom, trailMat);
+    trail.renderOrder = -12;
+    trail.frustumCulled = false;
+    g.add(trail);
+    g.scale.setScalar(1.35);
+    return { group: g, sleigh, arm, deer, trail, trailMat, mats };
   }
 
   setQuality(quality, mobile) {
+    this._mobile = Boolean(mobile);
     const count = quality === 'low'
       ? (mobile ? 650 : 900)
       : quality === 'medium'
@@ -375,7 +537,12 @@ export class SnowScene {
         : (mobile ? 1800 : SNOW_MAX);
     this.snowCount = count;
     this.snowGeometry.setDrawRange(0, count);
-    this.skyUniforms.u_aurora.value = quality === 'low' ? 0.55 : quality === 'medium' ? 0.8 : 1.0;
+    this.skyUniforms.u_aurora.value = quality === 'low' ? 0.6 : quality === 'medium' ? 0.85 : 1.0;
+    // Low tier: two reindeer, no sparkle trail.
+    if (this.sleigh) {
+      this.sleigh.deer[2].group.visible = quality !== 'low';
+      this.sleigh.trail.visible = quality !== 'low';
+    }
   }
 
   update(elapsed, pixelScale, introProgress) {
@@ -390,6 +557,44 @@ export class SnowScene {
     this.dustUniforms.u_time.value = elapsed;
     this.dustUniforms.u_pixelScale.value = pixelScale;
     this.dustUniforms.u_intro.value = intro * 0.8;
+    this._updateSleigh(elapsed, intro);
+  }
+
+  _updateSleigh(elapsed, intro) {
+    const s = this.sleigh;
+    if (!s) return;
+    s.group.visible = intro > 0.02;
+    if (!s.group.visible) return;
+    // Cruise the right side of the aurora: slow oval patrol, gentle bob.
+    // Default camera sits at -z, so screen-right is -x, sky backdrop +z.
+    const t = elapsed * 0.055;
+    // Portrait phones have a narrow horizontal FOV: patrol closer to centre.
+    const baseX = this._mobile ? -10.5 : -19;
+    const swing = this._mobile ? 3.5 : 7.0;
+    const x = baseX + Math.sin(t) * swing;
+    const y = 20.5 + Math.sin(elapsed * 0.35) * 1.1 + Math.cos(t * 2.0) * 1.6;
+    const z = 38 + Math.cos(t) * 5;
+    s.group.position.set(x, y, z);
+    // Face travel direction, bank into the turn, fade in with the scene.
+    const vx = Math.cos(t);
+    s.group.rotation.z = Math.sin(elapsed * 0.5) * 0.045 + vx * 0.05;
+    s.group.rotation.y = vx * 0.38;
+    const fade = intro;
+    for (const mat of s.mats) {
+      mat.transparent = fade < 1;
+      mat.opacity = fade;
+    }
+    s.sleigh.position.y = Math.sin(elapsed * 1.6) * 0.14;
+    s.sleigh.rotation.z = Math.sin(elapsed * 1.6 + 0.6) * 0.05;
+    s.arm.rotation.z = Math.sin(elapsed * 2.6) * 0.45 - 0.15;
+    for (const d of s.deer) {
+      d.group.position.y = 0.15 + Math.sin(elapsed * 2.2 + d.phase) * 0.20;
+      d.head.rotation.z = Math.sin(elapsed * 2.2 + d.phase + 0.7) * 0.12;
+      d.legs.forEach((leg, i) => {
+        leg.rotation.z = Math.sin(elapsed * 4.4 + d.phase + (i % 2) * Math.PI + (i > 1 ? 0.9 : 0)) * 0.75;
+      });
+    }
+    s.trailMat.opacity = (0.55 + 0.35 * Math.sin(elapsed * 3.1)) * fade;
   }
 
   dispose() {

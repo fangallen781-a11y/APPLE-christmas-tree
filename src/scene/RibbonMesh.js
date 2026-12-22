@@ -43,7 +43,7 @@ out vec4 fragColor;
 
 void main() {
   // Keep the spiral light-band as the tree outline during bloom, just dimmer.
-  float fadeScatter = 1.0 - 0.45 * smoothstep(0.0, 0.48, u_scatter);
+  float fadeScatter = 1.0 - 0.30 * smoothstep(0.0, 0.48, u_scatter);
   if (fadeScatter <= 0.001) discard;
 
   float ribbonFront = smoothstep(0.14, 0.78, u_intro);
@@ -51,7 +51,7 @@ void main() {
   if (reveal <= 0.001) discard;
 
   float center = pow(max(0.0, 1.0 - abs(v_edge)), 0.80);
-  float shimmer = 0.84 + 0.16 * sin(v_progress * 200.0 - u_time * 1.6);
+  float shimmer = 0.84 + 0.16 * sin(v_progress * 340.0 - u_time * 2.2);
   float envelope = smoothstep(0.0, 0.018, v_progress) * (1.0 - smoothstep(0.97, 1.0, v_progress));
   float depth = 0.48 + 0.52 * smoothstep(-0.65, 0.65, v_facing);
 
