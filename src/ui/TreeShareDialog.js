@@ -142,7 +142,8 @@ export class TreeShareDialog {
     this.dialog.addEventListener('cancel', (event) => {
       if (this.closeButton.disabled) event.preventDefault();
     });
-    document.getElementById('btn-tree-share').addEventListener('click', () => this.selectPhotos());
+    // 隐私：已移除照片云端分享入口，仅保留管理/撤销已有分享。
+    document.getElementById('btn-tree-share')?.addEventListener('click', () => this.selectPhotos());
     document.getElementById('btn-tree-share-manage').addEventListener('click', () => {
       this.open('管理分享');
       this.manage();
@@ -157,6 +158,8 @@ export class TreeShareDialog {
   }
 
   selectPhotos() {
+    // 隐私：不再上传照片到云端生成分享链接，照片只留在本机。
+    return;
     this.open('分享圣诞树');
     const tree = this.getTree();
     const note = element('p', '当前主题、祝福语和选中的照片（可选）将一起生成分享海报。拿到链接或二维码的人都能查看。', 'photo-modal-tip');

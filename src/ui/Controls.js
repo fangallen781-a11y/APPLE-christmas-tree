@@ -5,6 +5,11 @@ import { TreeShareDialog } from './TreeShareDialog.js';
 import { BlessingFinale } from './BlessingFinale.js';
 import { LocalMusicPlayer, isAudioFile } from '../audio/LocalMusicPlayer.js';
 import {
+  installMusicAutoplay,
+  readMusicAutoplayWanted,
+  writeMusicAutoplayWanted,
+} from '../audio/MusicAutoplay.js';
+import {
   getFullscreenElement,
   isFullscreenSupported,
   enterFullscreen,
@@ -58,8 +63,11 @@ export class Controls {
     this.btnMusicBuiltin = document.getElementById('btn-music-builtin');
     this.musicInput = document.getElementById('music-input');
     this.localMusic = new LocalMusicPlayer({ onChange: () => this.syncSoundUI() });
-    // 默认歌单模式（含内置歌曲 All I Want for Christmas Is You）：合成曲先停，点音乐图标播歌单
+    // 默认歌单模式（含内置歌曲 All I Want for Christmas Is You）：合成曲先停，歌单自动播放
     this.sound?.setLocalMusicActive?.(true);
+    // 自动播放偏好：默认开；用户手动关过音乐则记住，不再自动开
+    this.musicAutoplayWanted = readMusicAutoplayWanted();
+    this._musicAutoplay = null;
     this.toolbarHidden = false;
 
     this.photoInput = document.getElementById('photo-input');
@@ -126,12 +134,20 @@ export class Controls {
     this.syncFullscreenUI();
     this.syncSoundUI();
     this.sound?.setOnChange?.(() => this.syncSoundUI());
+    // 进去自动播放：立即尝试 + 微信桥回调 + 首次任意触摸/点击兜底（被拒静默等待）
+    this._musicAutoplay = installMusicAutoplay({
+      tryPlay: () => this._tryAutoplayMusic(),
+      isPlaying: () => this._isMusicPlaying(),
+      isWanted: () => this.musicAutoplayWanted,
+    });
     this.localMusic.restore().then((count) => {
       if (count > 0) {
         this.sound?.setLocalMusicActive(true);
         this.syncSoundUI();
         this._showToast(`已恢复 ${count} 首本地歌曲 · 点击音乐按钮播放`, 3600);
       }
+      // 恢复完成后再试一次（首试可能因资源未就绪被拒）
+      this._musicAutoplay?.attempt();
     });
     if (sharedTree) {
       document.body.classList.add('shared-mode');
@@ -155,12 +171,60 @@ export class Controls {
         greeting: this.savedGreeting,
         blessing: this.blessing,
         themeId: this.experience.themeId,
-        photos: this.experience.photoWall.items.map((photo) => photo.dataUrl),
+        photos: [], // 隐私：照片不进云端分享，只存本机 IndexedDB
         captureTree: () => this.experience.captureTreePosterFrame(),
       }));
     }
 
+    this._initMobileCoreDock();
     this.setToolbarHidden(true);
+  }
+
+  // 手机端核心 dock：手势/音乐/照片常显，三条杠收纳其余功能。
+  // 移动的是原按钮节点（不复制），状态/监听不丢；切回桌面宽度时按占位注释归位，
+  // 桌面端布局与行为完全不变。
+  _initMobileCoreDock() {
+    this.mobileCoreDock = document.getElementById('mobile-core-dock');
+    this._mobileDockActive = false;
+    if (!this.mobileCoreDock || typeof window.matchMedia !== 'function') return;
+    const coreButtons = [this.btnCam, this.btnSound, this.btnPhotos, this.btnToolbarShow].filter(Boolean);
+    const placeholders = coreButtons.map((btn) => {
+      const mark = document.createComment('core-dock-slot');
+      btn.parentNode?.insertBefore(mark, btn);
+      return mark;
+    });
+    const mq = window.matchMedia('(max-width: 820px), (max-height: 500px) and (pointer: coarse)');
+    const apply = () => {
+      this._mobileDockActive = mq.matches;
+      if (mq.matches) {
+        for (const btn of coreButtons) this.mobileCoreDock.appendChild(btn);
+      } else {
+        coreButtons.forEach((btn, i) => placeholders[i].parentNode?.insertBefore(btn, placeholders[i].nextSibling));
+      }
+      // dock 内三条杠常显可开合；桌面仍是工具栏收起时才出现
+      this.btnToolbarShow?.classList.toggle('hidden', !this.toolbarHidden && !this._mobileDockActive);
+    };
+    apply();
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', apply);
+    else if (typeof mq.addListener === 'function') mq.addListener(apply);
+
+    // 首次进入一次性高亮引导：图标依次弹跳发光，之后不再打扰（本机记住）
+    const GUIDE_KEY = 'galaxy_tree_core_dock_guide';
+    let seen = true;
+    try { seen = localStorage.getItem(GUIDE_KEY) === 'seen'; } catch { seen = true; }
+    if (this._mobileDockActive && !seen) {
+      const finishGuide = () => {
+        this.mobileCoreDock.classList.remove('core-guide');
+        try { localStorage.setItem(GUIDE_KEY, 'seen'); } catch { /* 忽略 */ }
+      };
+      // 等开场树形显现后再引导，避免动画在加载屏后播完
+      setTimeout(() => {
+        if (!this._mobileDockActive) return;
+        this.mobileCoreDock.classList.add('core-guide');
+        setTimeout(finishGuide, 5200);
+      }, 1600);
+      this.mobileCoreDock.addEventListener('pointerdown', finishGuide, { once: true, passive: true });
+    }
   }
 
   _loadBlessing() {
@@ -469,8 +533,38 @@ export class Controls {
     }, durationMs);
   }
 
+  _isMusicPlaying() {
+    return this.localMusic?.active && this.localMusic?.hasTracks
+      ? this.localMusic.isPlaying
+      : Boolean(this.sound?.isPlaying);
+  }
+
+  _setMusicAutoplayWanted(wanted) {
+    this.musicAutoplayWanted = Boolean(wanted);
+    writeMusicAutoplayWanted(this.musicAutoplayWanted);
+  }
+
+  /** 自动播放尝试：同步触发播放（保住手势/微信解锁资格），被拒静默返回 false。 */
+  _tryAutoplayMusic() {
+    if (!this.musicAutoplayWanted) return Promise.resolve(false);
+    if (this.localMusic?.active && this.localMusic?.hasTracks) {
+      return this.localMusic.tryAutoplay();
+    }
+    if (this.sound) {
+      return Promise.resolve(this.sound.unlock({ fromGesture: true })).then(() =>
+        Boolean(this.sound?.isPlaying)
+      );
+    }
+    return Promise.resolve(false);
+  }
+
   showAutoplayHint() {
-    if (!this.sound?.isPendingUnlock) return;
+    const pending =
+      this.musicAutoplayWanted &&
+      (this.localMusic?.active && this.localMusic?.hasTracks
+        ? this.localMusic.isPendingUnlock
+        : Boolean(this.sound?.isPendingUnlock));
+    if (!pending) return;
     this._showToast('音乐已默认开启 · 点击任意处开始播放', 4200);
     this._autoplayHintActive = true;
   }
@@ -789,7 +883,10 @@ export class Controls {
   syncSoundUI() {
     const localActive = Boolean(this.localMusic?.active && this.localMusic?.hasTracks);
     const playing = localActive ? this.localMusic.isPlaying : Boolean(this.sound?.isPlaying);
-    const pending = localActive ? this.localMusic.isPendingUnlock : Boolean(this.sound?.isPendingUnlock);
+    // pending（呼吸提示）只在想自动播放却被政策挡住时亮；手动关掉后不亮、不再自动开
+    const pending =
+      this.musicAutoplayWanted &&
+      (localActive ? this.localMusic.isPendingUnlock : Boolean(this.sound?.isPendingUnlock));
     const on = playing || pending;
     const trackName = localActive
       ? this.localMusic.currentTrack?.name || ''
@@ -827,6 +924,7 @@ export class Controls {
   }
 
   async _switchTrack() {
+    this._setMusicAutoplayWanted(true);
     if (this.localMusic?.active && this.localMusic.hasTracks) {
       const track = await this.localMusic.next();
       if (track?.name) this._showToast(`正在播放：${track.name}`);
@@ -838,6 +936,8 @@ export class Controls {
   }
 
   async _toggleSound() {
+    // 手动开关即偏好：关掉后记住，不再自动开；再打开则恢复自动播放意愿
+    this._setMusicAutoplayWanted(!this._isMusicPlaying());
     if (this.localMusic?.active && this.localMusic.hasTracks) {
       this.sound?.unlock({ fromGesture: true });
       const playing = await this.localMusic.toggle();
@@ -856,6 +956,7 @@ export class Controls {
       this._showToast('没有识别到音频文件，请选择 mp3 / m4a / wav 等歌曲');
       return;
     }
+    this._setMusicAutoplayWanted(true);
     this.sound?.setLocalMusicActive(true);
     this.sound?.unlock({ fromGesture: true });
     const added = await this.localMusic.addFiles(files);
@@ -870,6 +971,7 @@ export class Controls {
   }
 
   async _restoreBuiltinMusic() {
+    this._setMusicAutoplayWanted(true);
     // 合成曲模式下再点此按钮：切回歌单（内置歌曲+本地歌曲）并播放当前曲
     if (!this.localMusic?.active && this.localMusic?.hasTracks) {
       this.sound?.setLocalMusicActive(true);
@@ -915,7 +1017,9 @@ export class Controls {
     this.toolbarHidden = Boolean(hidden);
     toolbar.inert = this.toolbarHidden;
     document.body.classList.toggle('toolbar-hidden', this.toolbarHidden);
-    this.btnToolbarShow.classList.toggle('hidden', !this.toolbarHidden);
+    // 手机 dock 内三条杠常显（点它开合其余功能）；桌面保持收起时才出现
+    this.btnToolbarShow.classList.toggle('hidden', !this.toolbarHidden && !this._mobileDockActive);
+    this.btnToolbarShow.setAttribute('aria-expanded', String(!this.toolbarHidden));
     if (moveFocus) (hidden ? this.btnToolbarShow : this.btnRotate).focus({ preventScroll: true });
   }
 
@@ -1060,7 +1164,10 @@ export class Controls {
     document.addEventListener('fullscreenchange', () => this.syncFullscreenUI());
     document.addEventListener('webkitfullscreenchange', () => this.syncFullscreenUI());
     this.btnToolbarHide?.addEventListener('click', () => this.setToolbarHidden(true));
-    this.btnToolbarShow?.addEventListener('click', () => this.setToolbarHidden(false));
+    this.btnToolbarShow?.addEventListener('click', () => {
+      // 手机 dock 里三条杠常显：点按开合其余功能；桌面只负责展开
+      this.setToolbarHidden(this._mobileDockActive ? !this.toolbarHidden : false);
+    });
     this.btnSound?.addEventListener('click', () => this._toggleSound());
     this.btnMusicNext?.addEventListener('click', () => this._switchTrack());
     this.btnMusicUpload?.addEventListener('click', () => this.musicInput?.click());
