@@ -4,14 +4,27 @@ export const CACHE_NAME = 'galaxy-tree-mediapipe-v0.10.35';
 export const WASM_BASE_URL = './mediapipe/wasm';
 export const MODEL_URL = './mediapipe/hand_landmarker.task';
 
-export const WASM_FALLBACK_BASES = [
+// CDN 优先 + 本地兜底，对冲竞速（见 fetchFromCandidates）：
+// github.io 在国内/微信内常慢速滴流，旧策略本地优先、失败才逐个试 CDN，
+// 单源卡住要等满空闲超时才切换，是手势加载慢的主因。
+// jsdelivr 的 fastly/gcore 节点在国内通常明显快于 github.io，且带 gzip。
+export const WASM_CDN_BASES = [
+  'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm',
+  'https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm',
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm',
   'https://unpkg.com/@mediapipe/tasks-vision@0.10.35/wasm',
 ];
-export const MODEL_FALLBACK_URLS = [
+export const WASM_FALLBACK_BASES = WASM_CDN_BASES;
+// 模型无官方 lite 版：Google 官方只发布 float16 的 hand_landmarker.task
+// （7,819,105 字节，已是最小官方模型），故不换模型，只换下载源。
+export const MODEL_CDN_URLS = [
+  'https://fastly.jsdelivr.net/gh/fangallen781-a11y/APPLE-christmas-tree@main/public/mediapipe/hand_landmarker.task',
+  'https://gcore.jsdelivr.net/gh/fangallen781-a11y/APPLE-christmas-tree@main/public/mediapipe/hand_landmarker.task',
   'https://cdn.jsdelivr.net/gh/zwxll/galaxy-christmas-tree@main/public/mediapipe/hand_landmarker.task',
-  'https://fastly.jsdelivr.net/gh/zwxll/galaxy-christmas-tree@main/public/mediapipe/hand_landmarker.task',
 ];
+export const MODEL_OFFICIAL_URL =
+  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+export const MODEL_FALLBACK_URLS = MODEL_CDN_URLS;
 
 export const EXPECTED_BYTES = {
   'vision_wasm_internal.js': 322_044,
@@ -91,11 +104,15 @@ async function readResponseBytes(response, { expectedBytes = 0, onChunk, onActiv
   return combined;
 }
 
-async function fetchAsset(url, { fetchFn, timeoutMs = 20_000, maxTimeoutMs, expectedBytes = 0, minBytes = 1, onChunk }) {
+async function fetchAsset(url, { fetchFn, timeoutMs = 20_000, maxTimeoutMs, expectedBytes = 0, minBytes = 1, onChunk, signal: externalSignal }) {
   if (typeof fetchFn !== 'function') {
     throw new Error('当前环境不支持网络请求');
   }
   const controller = new AbortController();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort(externalSignal.reason);
+    else externalSignal.addEventListener('abort', () => controller.abort(externalSignal.reason), { once: true });
+  }
   const resolvedMax = maxTimeoutMs ?? (timeoutMs >= 1000 ? Math.max(timeoutMs * 6, 120_000) : Math.max(timeoutMs * 4, 200));
   let idleTimer = 0;
   const abortTimeout = () => controller.abort(new Error('Request timeout'));
@@ -134,11 +151,78 @@ async function fetchAsset(url, { fetchFn, timeoutMs = 20_000, maxTimeoutMs, expe
   }
 }
 
+// 对冲竞速：先发第一个源，hedgeDelayMs 内没下完就并行发下一个源，
+// 谁先完整下完用谁，其余立即中止。快源零额外流量，慢源不用等超时。
+// 进度取各尝试的最大值，保持单调。
+function fetchFromCandidates(candidates, { hedgeDelayMs = 1500, onChunk, ...fetchOptions }) {
+  return new Promise((resolve, reject) => {
+    const controllers = [];
+    const timers = [];
+    let launched = 0;
+    let failed = 0;
+    let settled = false;
+    let lastError = null;
+    let bestLoaded = 0;
+    let bestTotal = 0;
+
+    const cleanup = () => {
+      for (const t of timers) clearTimeout(t);
+      for (const c of controllers) {
+        try { c.abort(new Error('hedged-loser')); } catch { /* ignore */ }
+      }
+    };
+
+    const launch = () => {
+      if (settled || launched >= candidates.length) return;
+      const url = candidates[launched++];
+      const controller = new AbortController();
+      controllers.push(controller);
+      if (launched < candidates.length && hedgeDelayMs < 1e9) {
+        timers.push(setTimeout(launch, hedgeDelayMs));
+      }
+      fetchAsset(url, {
+        ...fetchOptions,
+        signal: controller.signal,
+        onChunk: (loaded, total) => {
+          if (settled) return;
+          if (loaded > bestLoaded) {
+            bestLoaded = loaded;
+            bestTotal = Math.max(bestTotal, total);
+            onChunk?.(bestLoaded, bestTotal);
+          }
+        },
+      }).then(
+        (bytes) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(bytes);
+        },
+        (err) => {
+          if (settled) return;
+          failed++;
+          lastError = err;
+          if (launched < candidates.length) {
+            launch();
+          } else if (failed >= candidates.length) {
+            settled = true;
+            cleanup();
+            reject(lastError);
+          }
+        }
+      );
+    };
+
+    launch();
+  });
+}
+
 export function createMediaPipeAssetLoader({
   fetchFn = globalThis.fetch?.bind(globalThis),
   cacheStorage = globalThis.caches,
   timeoutMs = 20_000,
   maxTimeoutMs,
+  hedgeDelayMs = 1500,
 } = {}) {
   const memory = new Map();
   const inflight = new Map();
@@ -152,6 +236,7 @@ export function createMediaPipeAssetLoader({
     minBytes = 1,
     contentType = 'application/octet-stream',
     onProgress,
+    hedgeDelayMs: assetHedgeDelayMs,
   }) {
     if (memory.has(cacheKey)) {
       const cachedBytes = memory.get(cacheKey);
@@ -203,24 +288,15 @@ export function createMediaPipeAssetLoader({
       }
 
       const candidates = Array.isArray(urls) && urls.length ? urls : [url];
-      let bytes = null;
-      let lastError = null;
-      for (const candidateUrl of candidates) {
-        try {
-          bytes = await fetchAsset(candidateUrl, {
-            fetchFn,
-            timeoutMs,
-            maxTimeoutMs,
-            expectedBytes,
-            minBytes,
-            onChunk: notify,
-          });
-          break;
-        } catch (err) {
-          lastError = err;
-        }
-      }
-      if (!bytes) throw lastError;
+      const bytes = await fetchFromCandidates(candidates, {
+        fetchFn,
+        timeoutMs,
+        maxTimeoutMs,
+        hedgeDelayMs: assetHedgeDelayMs ?? hedgeDelayMs,
+        expectedBytes,
+        minBytes,
+        onChunk: notify,
+      });
 
       memory.set(cacheKey, bytes);
       if (cache && typeof Response !== 'undefined') {
@@ -237,6 +313,8 @@ export function createMediaPipeAssetLoader({
         } catch {
           // 忽略配额限制等写入异常
         }
+        // 申请持久化存储，降低浏览器回收缓存概率，二次打开直接命中缓存
+        try { globalThis.navigator?.storage?.persist?.().catch?.(() => {}); } catch { /* ignore */ }
       }
       notify(bytes.byteLength, bytes.byteLength);
       return bytes;
@@ -251,11 +329,22 @@ export function createMediaPipeAssetLoader({
     }
   }
 
+  // fastLoad（移动端/微信）：CDN 优先 + 对冲竞速。
+  // 桌面端保持原行为：本地优先、失败才逐个试 CDN（不竞速）。
   async function loadBundle({
     loaderFile = 'vision_wasm_internal.js',
     wasmFile = 'vision_wasm_internal.wasm',
     onProgress,
+    fastLoad = false,
   } = {}) {
+    const assetHedgeDelayMs = fastLoad ? hedgeDelayMs : Number.MAX_SAFE_INTEGER;
+    const wasmUrls = (file) =>
+      fastLoad
+        ? [...WASM_CDN_BASES.map((base) => `${base}/${file}`), `${WASM_BASE_URL}/${file}`]
+        : [`${WASM_BASE_URL}/${file}`, ...WASM_CDN_BASES.map((base) => `${base}/${file}`)];
+    const modelUrls = fastLoad
+      ? [...MODEL_CDN_URLS, MODEL_URL, MODEL_OFFICIAL_URL]
+      : [MODEL_URL, ...MODEL_CDN_URLS];
     const slots = [
       { loaded: 0, total: EXPECTED_BYTES[loaderFile] || 322_044 },
       { loaded: 0, total: EXPECTED_BYTES[wasmFile] || 11_153_617 },
@@ -297,7 +386,8 @@ export function createMediaPipeAssetLoader({
         loadAsset({
           cacheKey: loaderFile,
           url: `${WASM_BASE_URL}/${loaderFile}`,
-          urls: [`${WASM_BASE_URL}/${loaderFile}`, ...WASM_FALLBACK_BASES.map((base) => `${base}/${loaderFile}`)],
+          urls: wasmUrls(loaderFile),
+          hedgeDelayMs: assetHedgeDelayMs,
           expectedBytes: slots[0].total,
           minBytes: MIN_BYTES.loader,
           contentType: 'application/javascript',
@@ -309,7 +399,8 @@ export function createMediaPipeAssetLoader({
         loadAsset({
           cacheKey: wasmFile,
           url: `${WASM_BASE_URL}/${wasmFile}`,
-          urls: [`${WASM_BASE_URL}/${wasmFile}`, ...WASM_FALLBACK_BASES.map((base) => `${base}/${wasmFile}`)],
+          urls: wasmUrls(wasmFile),
+          hedgeDelayMs: assetHedgeDelayMs,
           expectedBytes: slots[1].total,
           minBytes: MIN_BYTES.wasm,
           contentType: 'application/wasm',
@@ -321,7 +412,8 @@ export function createMediaPipeAssetLoader({
         loadAsset({
           cacheKey: 'hand_landmarker.task',
           url: MODEL_URL,
-          urls: [MODEL_URL, ...MODEL_FALLBACK_URLS],
+          urls: modelUrls,
+          hedgeDelayMs: assetHedgeDelayMs,
           expectedBytes: slots[2].total,
           minBytes: MIN_BYTES.model,
           contentType: 'application/octet-stream',

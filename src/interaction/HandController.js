@@ -1,5 +1,16 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { mediaPipeAssetLoader } from './MediaPipeAssetLoader.js';
+
+// tasks-vision 动态导入：不进首屏 bundle，用户点手势按钮时才下载解析
+let visionModulePromise = null;
+function loadVisionModule() {
+  if (!visionModulePromise) {
+    visionModulePromise = import('@mediapipe/tasks-vision').catch((err) => {
+      visionModulePromise = null;
+      throw err;
+    });
+  }
+  return visionModulePromise;
+}
 
 const FIREWORKS_GESTURES = [3, 2, 1];
 const FIREWORKS_POSE_HOLD_MS = 140;
@@ -69,6 +80,9 @@ export class HandController {
     this.mobile =
       window.matchMedia('(pointer: coarse)').matches ||
       Math.min(window.innerWidth, window.innerHeight) < 650;
+    this.isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
+    // 手势加载优化只针对移动端/微信；桌面端保持原行为与画质不变
+    this.fastGestureLoad = this.mobile || this.isWeChat;
     this.adaptiveInterval = this.mobile ? 70 : 40;
   }
 
@@ -100,23 +114,25 @@ export class HandController {
         throw new Error('当前浏览器或非 HTTPS/Localhost 环境不支持摄像头调用');
       }
 
-      try { this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 24 },
-          facingMode: 'user',
-        },
-        audio: false,
-      }); } catch (e) {
-        if (e?.name !== 'OverconstrainedError' && e?.name !== 'NotFoundError') throw e;
-        this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      }
+      const openCamera = async () => {
+        try { this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 24 },
+            facingMode: 'user',
+          },
+          audio: false,
+        }); } catch (e) {
+          if (e?.name !== 'OverconstrainedError' && e?.name !== 'NotFoundError') throw e;
+          this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+        this.video.srcObject = this.stream;
+        await this.video.play();
+      };
 
-      this.video.srcObject = this.stream;
-      await this.video.play();
-
-      if (!this.handLandmarker) {
+      const loadModel = async () => {
+        if (this.handLandmarker) return;
         this.onStateChange({ active: false, loading: true, progress: 2, message: '加载模型 0%…' });
         this.handLandmarker = await this._createLandmarker((pct) => {
           this.onStateChange({
@@ -126,6 +142,21 @@ export class HandController {
             message: pct >= 100 ? '初始化手势引擎…' : `加载模型 ${pct}%…`,
           });
         });
+      };
+
+      if (this.fastGestureLoad) {
+        // 移动端/微信：摄像头权限与模型下载并行，不再串行等待
+        // （权限被拒时模型已缓存，二次开启秒开）
+        const cameraPromise = openCamera();
+        const modelPromise = loadModel();
+        // 任一先失败即报错；另一路的迟到拒绝也要吞掉避免 unhandled
+        cameraPromise.catch(() => {});
+        modelPromise.catch(() => {});
+        await Promise.all([cameraPromise, modelPromise]);
+      } else {
+        // 桌面端：保持原串行行为
+        await openCamera();
+        await loadModel();
       }
 
       this.enabled = true;
@@ -146,6 +177,7 @@ export class HandController {
   async _resolveWasmFilenames() {
     if (this.resolvedWasmFiles) return this.resolvedWasmFiles;
     try {
+      const { FilesetResolver } = await loadVisionModule();
       const fileset = await FilesetResolver.forVisionTasks('');
       const loaderFile = (fileset?.wasmLoaderPath || '').replace(/^\/+/, '') || 'vision_wasm_internal.js';
       const wasmFile = (fileset?.wasmBinaryPath || '').replace(/^\/+/, '') || 'vision_wasm_internal.wasm';
@@ -159,7 +191,7 @@ export class HandController {
     return this.resolvedWasmFiles;
   }
 
-  schedulePreload() {
+  schedulePreload(immediate = false) {
     if (this.preloadScheduled || this.handLandmarker || navigator.connection?.saveData) return;
     this.preloadScheduled = true;
 
@@ -167,18 +199,49 @@ export class HandController {
       if (this.handLandmarker) return;
       try {
         const { loaderFile, wasmFile } = await this._resolveWasmFilenames();
-        await mediaPipeAssetLoader.loadBundle({ loaderFile, wasmFile });
+        await mediaPipeAssetLoader.loadBundle({
+          loaderFile,
+          wasmFile,
+          fastLoad: this.fastGestureLoad,
+        });
       } catch {
         // 静默预加载失败时不干扰主画面与用户交互
       }
     };
 
-    if (typeof requestIdleCallback === 'function') {
+    // 移动端用户已按下手势按钮（pointerdown）= 明确意图，立即下载不等空闲；
+    // 桌面端保持原空闲预载节奏。
+    if (immediate && this.fastGestureLoad) {
+      run();
+    } else if (typeof requestIdleCallback === 'function') {
       requestIdleCallback(() => {
         run();
       }, { timeout: 2500 });
     } else {
       setTimeout(run, 1200);
+    }
+  }
+
+  // 移动端（非微信）首帧/开场后空闲预载：仅 WiFi/以太网或高速 4G 且非省流模式，
+  // 把约 19MB 提前下进 Cache Storage，用户点手势时直接命中缓存。
+  // 微信内不预载（抢带宽/内存易闪退）；桌面端不预载，保持原行为。
+  maybeIdlePreload() {
+    if (!this.fastGestureLoad || this.isWeChat) return;
+    const conn = navigator.connection;
+    if (conn?.saveData) return;
+    if (conn) {
+      const type = conn.type || '';
+      const fastCellular =
+        conn.effectiveType === '4g' && (conn.downlink == null || conn.downlink >= 5);
+      if (type && type !== 'wifi' && type !== 'ethernet' && !fastCellular) return;
+      if (!type && !fastCellular) return;
+    }
+    // 无 Network Information API（iOS Safari）：非微信移动端延迟空闲预载
+    const kick = () => this.schedulePreload(true);
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(kick, { timeout: 6000 });
+    } else {
+      setTimeout(kick, 4000);
     }
   }
 
@@ -188,6 +251,7 @@ export class HandController {
       loaderFile,
       wasmFile,
       onProgress,
+      fastLoad: this.fastGestureLoad,
     });
 
     const loaderUrl = URL.createObjectURL(new Blob([loaderBytes], { type: 'text/javascript' }));
@@ -209,6 +273,7 @@ export class HandController {
       minTrackingConfidence: 0.55,
     });
 
+    const { HandLandmarker } = await loadVisionModule();
     try {
       try {
         return await HandLandmarker.createFromOptions(vision, makeOpts('GPU'));
