@@ -814,7 +814,7 @@ export class Experience {
       : 0;
     // Dolly back a little in scatter mode so the wider gift cloud has
     // room to breathe instead of crowding the middle of the frame.
-    const scatterDolly = 1 + (this._isPortraitPhone() ? 0.18 : 0.13) * this.scatterFactor;
+    const scatterDolly = 1 + (this._isPortraitPhone() ? 0.34 : 0.24) * this.scatterFactor;
     const distance = this.distance * scatterDolly / (1 + 0.12 * wide * (1 - this.scatterFactor));
     this.camera.position.set(
       distance * cp * cy,

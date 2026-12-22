@@ -166,7 +166,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float dist = max(-mv.z, 1.0);
-  gl_PointSize = clamp(aSize * u_pixelScale * 0.028 / dist, 1.0, 7.0);
+  gl_PointSize = clamp(aSize * u_pixelScale * 0.016 / dist, 1.0, 4.2);
   vFade = smoothstep(0.0, 1.2, fall) * smoothstep(15.0, 12.5, fall) * u_intro;
 }
 `;
@@ -516,7 +516,7 @@ export class SnowScene {
     const trailGeom = new THREE.BufferGeometry();
     trailGeom.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
     const trailMat = new THREE.PointsMaterial({
-      color: 0xffd98a, size: 0.30, transparent: true, opacity: 0.85,
+      color: 0xffd98a, size: 0.16, transparent: true, opacity: 0.85,
       depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
       sizeAttenuation: true,
     });

@@ -305,8 +305,8 @@ export class PhotoWall {
 
       // 星云态画廊环布局
       const sa = (i / total) * Math.PI * 2 + 0.4;
-      const sr = 6.8 + (i % 3) * 1.5;
-      const sy = 2.2 + ((i * 0.618) % 1) * 5.0;
+      const sr = 9.2 + (i % 3) * 2.0;
+      const sy = 0.9 + ((i * 0.618) % 1) * 6.8;
       item.scatterBase.set(sr * Math.cos(sa), sy, sr * Math.sin(sa));
     }
   }

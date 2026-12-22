@@ -339,14 +339,13 @@ const LARGE_BUILDERS = new Set([0, 2, 4, 6, 9, 10, 12, 14]);
 
 // Dense small round lights over the whole cone plus a denser double-helix
 // garland strand, like the reference trees. One instanced draw for the
-// cores and one additive halo layer; twinkle, back-side shrink, intro
+// cores only (no halo layer); twinkle, back-side shrink, intro
 // reveal and bloom flight all run in the vertex shader. No textures.
 const BULB_VS = /* glsl */ `
 uniform float u_time;
 uniform float u_intro;
 uniform float u_scatter;
 uniform float u_camAngle;
-uniform float u_halo;
 uniform vec3 u_spread;
 in vec3 aPos;
 in vec3 aScatter;
@@ -364,14 +363,14 @@ void main() {
   facing = mix(facing, 1.0, fly);
   float reveal = smoothstep(0.35 + fract(phase * 0.37) * 0.35, 0.85, u_intro);
   float twinkle = 0.80 + 0.34 * (0.5 + 0.5 * sin(u_time * (1.6 + fract(phase) * 1.8) + phase * 17.0));
-  float s = size * facing * reveal * mix(1.0, 1.3, fly) * (u_halo > 0.5 ? 2.3 : twinkle);
+  float s = size * facing * reveal * twinkle * 0.85;
   vec3 scatterPos = vec3(aScatter.x * u_spread.x,
     5.1 + (aScatter.y - 5.1) * u_spread.y, aScatter.z * u_spread.z);
   vec3 center = mix(aPos, scatterPos, fly);
   center.y += sin(u_time * 0.7 + phase * 9.0) * 0.03 * (1.0 + fly * 6.0);
   vec3 p = center + position * s;
   v_color = aColor;
-  v_alpha = reveal * facing * (u_halo > 0.5 ? 0.13 * twinkle : 1.0);
+  v_alpha = reveal * facing;
   v_shade = (0.72 + 0.38 * max(0.0, normal.y) + 0.25 * twinkle) * (1.0 + fly * 0.38);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
@@ -423,14 +422,14 @@ class BulbLights {
       // radius/height fractions) so bulbs fill a much larger ellipsoid
       // evenly instead of clumping in the middle of the frame.
       const sa = i * 2.399963 + rand() * 0.35;
-      const sr = 3.8 + Math.sqrt(((i * 0.618034) % 1) * 0.85 + rand() * 0.15) * 10.2;
+      const sr = 5.1 + Math.sqrt(((i * 0.618034) % 1) * 0.85 + rand() * 0.15) * 13.8;
       const c = pick();
       rows.push({
         x, y, z, angle, c,
         sx: Math.cos(sa) * sr,
-        sy: -0.8 + (((i * 0.754878) % 1) * 0.88 + rand() * 0.12) * 13.6,
+        sy: -3.2 + (((i * 0.754878) % 1) * 0.88 + rand() * 0.12) * 18.4,
         sz: Math.sin(sa) * sr,
-        size: rand() < 0.13 ? 0.105 + rand() * 0.055 : 0.045 + rand() * 0.045,
+        size: rand() < 0.13 ? 0.064 + rand() * 0.034 : 0.028 + rand() * 0.028,
         phase: rand() * 10, delay: rand() * 0.38,
       });
     }
@@ -459,28 +458,20 @@ class BulbLights {
     this.uniforms = {
       u_time: { value: 0 }, u_intro: { value: 0 },
       u_scatter: { value: 0 }, u_camAngle: { value: 0 },
-      u_halo: { value: 0 }, u_spread: { value: new THREE.Vector3(1, 1, 1) },
+      u_spread: { value: new THREE.Vector3(1, 1, 1) },
     };
-    const make = (halo) => new THREE.ShaderMaterial({
+    this.coreMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
-      uniforms: { ...this.uniforms, u_halo: { value: halo } },
+      uniforms: this.uniforms,
       vertexShader: BULB_VS, fragmentShader: BULB_FS,
       transparent: true, depthWrite: false,
-      blending: halo ? THREE.AdditiveBlending : THREE.NormalBlending,
+      blending: THREE.NormalBlending,
     });
-    // Share uniform objects so one update drives both layers.
-    this.coreMat = make(0);
-    this.haloMat = make(1);
-    for (const k of ['u_time', 'u_intro', 'u_scatter', 'u_camAngle', 'u_spread']) {
-      this.haloMat.uniforms[k] = this.coreMat.uniforms[k];
-    }
-    this.halo = new THREE.Mesh(geom, this.haloMat);
     this.core = new THREE.Mesh(geom, this.coreMat);
-    this.halo.frustumCulled = this.core.frustumCulled = false;
-    this.halo.renderOrder = 3;
+    this.core.frustumCulled = false;
     this.core.renderOrder = 4;
     this.group = new THREE.Group();
-    this.group.add(this.halo, this.core);
+    this.group.add(this.core);
   }
 
   update(elapsed, camAngle, introProgress, scatterFactor, quality, mobile) {
@@ -491,7 +482,7 @@ class BulbLights {
     u.u_camAngle.value = camAngle;
     // Portrait phones: pull the cloud in sideways, stretch it taller, so
     // the wider bloom still reads inside a narrow frame.
-    if (mobile) u.u_spread.value.set(0.72, 1.18, 0.82);
+    if (mobile) u.u_spread.value.set(0.62, 1.05, 0.72);
     else u.u_spread.value.set(1, 1, 1);
     this.geometry.instanceCount = quality === 'low'
       ? BULB_COUNTS.low
@@ -501,7 +492,6 @@ class BulbLights {
   dispose() {
     this.geometry.dispose();
     this.coreMat.dispose();
-    this.haloMat.dispose();
   }
 }
 
@@ -533,8 +523,9 @@ export class CuteOrnaments {
     rim.position.set(6, 3, -5);
     this.group.add(rim);
 
-    // One hero Santa hat tilted beside the tree-top star.
-    this._addOrnament(0, 0.55, 9.42, 0.15, 0.85, 0, true);
+    // One hero Santa hat tilted beside the tree-top star (kept modest so
+    // it accents the star instead of competing with it).
+    this._addOrnament(0, 0.55, 9.42, 0.15, 0.60, 0, true);
 
     for (let i = 0; i < COUNT - 1; i++) {
       const t = (i + 0.5) / (COUNT - 1);
@@ -562,7 +553,7 @@ export class CuteOrnaments {
       const inner = i >= 12;
       const angle = (i / (inner ? 6 : 12)) * TAU + (inner ? 0.45 : 0.12) + this._rand() * 0.22;
       const radius = inner ? 2.55 + this._rand() * 0.4 : 3.35 + this._rand() * 0.85;
-      const scale = inner ? 0.42 + this._rand() * 0.16 : 0.52 + this._rand() * 0.26;
+      const scale = inner ? 0.29 + this._rand() * 0.11 : 0.36 + this._rand() * 0.18;
       this._addOrnament(giftBuilders[i % giftBuilders.length],
         Math.cos(angle) * radius, 0.30 + scale * 0.32, Math.sin(angle) * radius,
         scale, angle, false, true);
@@ -593,13 +584,16 @@ export class CuteOrnaments {
     const large = hero || base || LARGE_BUILDERS.has(key);
     const sa = idx * 2.399963 + this._rand() * 0.35;
     const radialFrac = ((idx * 0.618034) % 1) * 0.85 + this._rand() * 0.15;
-    const sr = (large ? 7.6 : 4.2) + Math.sqrt(radialFrac) * (large ? 6.4 : 9.6);
-    const sy = -0.6 + (((idx * 0.754878) % 1) * 0.88 + this._rand() * 0.12) * 13.2;
+    const sr = (large ? 10.3 : 5.7) + Math.sqrt(radialFrac) * (large ? 8.6 : 13.0);
+    const sy = -2.9 + (((idx * 0.754878) % 1) * 0.88 + this._rand() * 0.12) * 17.8;
     this.items.push({
       mesh, x, y, z, angle, hero, base,
-      scale: hero || base ? scale : scale * (LARGE_BUILDERS.has(key) ? 0.86 : 0.96),
+      // Large pieces sit ~30% smaller than the candy/bauble mix (hero and
+      // base gifts arrive pre-shrunk); scatter growth is reined in too so
+      // the bloom doesn't undo the shrink.
+      scale: hero || base ? scale : scale * (LARGE_BUILDERS.has(key) ? 0.60 : 0.96),
       sx: Math.cos(sa) * sr, sy, sz: Math.sin(sa) * sr,
-      scatterScale: large ? 0.8 + this._rand() * 0.55 : 0.9 + this._rand() * 0.8,
+      scatterScale: large ? 0.75 + this._rand() * 0.50 : 0.9 + this._rand() * 0.8,
       delay: this._rand() * 0.38,
       spinX: (this._rand() - 0.5) * 1.5,
       spinY: (this._rand() - 0.5) * 1.9,
@@ -656,9 +650,9 @@ export class CuteOrnaments {
       const drift = fly * 0.28;
       // Portrait phones: narrower sideways, taller vertically (matches the
       // bulb-light spread) so the wider cloud fits a narrow frame.
-      const spreadX = mobile ? 0.72 : 1;
-      const spreadZ = mobile ? 0.82 : 1;
-      const targetY = 5.1 + (it.sy - 5.1) * (mobile ? 1.18 : 1);
+      const spreadX = mobile ? 0.62 : 1;
+      const spreadZ = mobile ? 0.72 : 1;
+      const targetY = 5.1 + (it.sy - 5.1) * (mobile ? 1.05 : 1);
       it.mesh.position.set(
         it.x + (it.sx * spreadX - it.x) * fly + Math.sin(elapsed * 0.45 + it.phase) * drift,
         it.y + (targetY - it.y) * fly

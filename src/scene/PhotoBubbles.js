@@ -265,8 +265,8 @@ export class PhotoBubbles {
     // Bubbles drift outward into the gift cloud in scatter mode: a wider
     // ring and a taller vertical spread so they don't crowd the centre.
     // Portrait phones pull in sideways and stretch taller instead.
-    const spread = 1 + scatterFactor * (mobile ? 0.75 : 1.35);
-    const ySpread = 1 + scatterFactor * (mobile ? 0.75 : 0.55);
+    const spread = 1 + scatterFactor * (mobile ? 1.25 : 2.15);
+    const ySpread = 1 + scatterFactor * (mobile ? 1.30 : 1.05);
     this.group.visible = reveal > 0.01;
     if (!this.group.visible) return;
     const orbit = elapsed * 0.045;

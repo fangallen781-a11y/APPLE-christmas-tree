@@ -337,15 +337,15 @@ void main() {
   else if (kind == 5) sz *= 1.25;
 
   if (v_rippleBoost > 0.01) sz *= 1.0 + min(0.55, v_rippleBoost * 0.30);
-  sz *= 1.0 + v_scatterGlow * 0.14;
+  // Scatter keeps the same small point size; only the core brightens.
 
   float maxSize = (kind == 6) ? 96.0
-    : ((kind == 12) ? 52.0
-    : ((kind == 5) ? 16.0
-    : ((kind == 13) ? 10.0
-    : ((kind == 11 || kind == 10) ? 24.0
-    : ((kind == 4 || kind == 7) ? 9.0 : 12.0)))));
-  gl_PointSize = clamp(sz, 1.5, maxSize);
+    : ((kind == 12) ? 30.0
+    : ((kind == 5) ? 9.0
+    : ((kind == 13) ? 6.0
+    : ((kind == 11 || kind == 10) ? 14.0
+    : ((kind == 4 || kind == 7) ? 5.5 : 7.0)))));
+  gl_PointSize = clamp(sz, 1.2, maxSize);
 
   vec3 col = resolveRoleColor(aColorSpec.x, aColorSpec.z, p.y) * aColorSpec.y * introFade;
 
@@ -415,9 +415,9 @@ void main() {
 
   // 高占比圆点粒子的快速合并路径（避免深层分支发散）
   if (v_kind <= 3 || v_kind == 8 || v_kind == 13 || v_kind == 14) {
-    float expK = (v_kind == 2) ? 18.0 : ((v_kind == 0) ? 15.0 : 13.0);
-    float haloK = (v_kind == 8) ? 0.045 : ((v_kind == 1) ? 0.035 : 0.018);
-    glow = 0.92 * exp(-rr * expK) + haloK * exp(-rr * 2.8);
+    float expK = (v_kind == 2) ? 24.0 : ((v_kind == 0) ? 20.0 : 17.0);
+    // Sharp core only: no halo skirt around glowing particles.
+    glow = 1.00 * exp(-rr * expK);
     if (v_kind == 1) gain = 0.34;
     else if (v_kind == 2) gain = 0.38;
     else if (v_kind == 3) gain = 0.42;
@@ -425,7 +425,7 @@ void main() {
     else if (v_kind == 13) gain = 0.72;
     else if (v_kind == 14) gain = 0.76;
   } else if (v_kind == 4) {
-    glow = 0.90 * exp(-rr * 12.0) + 0.018 * exp(-rr * 3.0);
+    glow = 0.90 * exp(-rr * 16.0);
     pulse = 0.70 + 0.30 * pow(0.5 + 0.5 * sin(u_time * 2.3 + v_phase * 6.8), 3.0);
     gain = 1.05;
   } else if (v_kind == 5) {
@@ -433,13 +433,10 @@ void main() {
     vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
     float diamond = 1.0 - smoothstep(0.32, 0.63, abs(q.x) + 0.80 * abs(q.y));
     float shape = fract(v_phase * 3.34) > 0.82 ? diamond : exp(-rr * 9.0);
-    glow = 0.60 * exp(-rr * 10.0) + 0.18 * shape;
+    glow = 0.72 * exp(-rr * 14.0) + 0.18 * shape;
     gain = 0.58;
   } else if (v_kind == 7 || v_kind == 10) {
-    float sharp = (v_kind == 10) ? 30.0 : 24.0;
-    float crossRay = exp(-abs(p.x) * sharp) * exp(-abs(p.y) * 2.6)
-                   + exp(-abs(p.y) * sharp) * exp(-abs(p.x) * 2.6);
-    glow = 1.05 * exp(-rr * (v_kind == 10 ? 35.0 : 25.0)) + (v_kind == 10 ? 0.20 : 0.075) * crossRay;
+    glow = 1.05 * exp(-rr * (v_kind == 10 ? 35.0 : 25.0));
     if (v_kind == 10) {
       pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(u_time * (1.4 + v_speed) + v_phase), 5.0);
       gain = 1.12;
@@ -447,22 +444,21 @@ void main() {
       gain = 0.88;
     }
   } else if (v_kind == 11) {
-    glow = 0.95 * exp(-rr * 9.0) + 0.07 * exp(-rr * 2.7);
+    glow = 0.95 * exp(-rr * 13.0);
     pulse = 0.80 + 0.20 * sin(u_time * (1.1 + v_speed) + v_phase);
     gain = 0.80;
   } else if (v_kind == 12) {
-    glow = 0.25 * (1.0 - smoothstep(0.55, 1.0, sqrt(rr))) + 0.18 * exp(-rr * 3.0);
+    glow = 0.42 * exp(-rr * 8.0);
     pulse = 0.95 + 0.05 * sin(u_time * 1.3 + v_phase);
     gain = 0.45;
   } else {
-    glow = 0.95 * exp(-rr * 7.0) + 0.025 * exp(-rr * 2.0);
+    glow = 0.95 * exp(-rr * 11.0);
     pulse = 0.95 + 0.05 * sin(u_time * 1.3 + v_phase);
     gain = 0.75;
   }
 
-  // Scatter glow: wider halo + brighter core, soft-capped below to
-  // avoid blowing out where particles overlap.
-  glow += v_scatterGlow * 0.11 * exp(-rr * 2.1);
+  // Scatter brightens the sharp core only (no halo), soft-capped below
+  // to avoid blowing out where particles overlap.
   vec3 emission = v_color * glow * (1.0 + v_scatterGlow * 0.52);
   if (v_kind == 11) {
     emission += vec3(1.0, 0.94, 0.95) * 0.50 * exp(-rr * 40.0);
@@ -851,8 +847,8 @@ export class TreeParticles {
       const angle = Math.atan2(tz, tx) + rGen.normal(0, 0.65) + ty * 0.22;
       const baseR =
         kind === 0 || kind === 13 || kind === 14
-          ? rGen.between(7.5, 22.0)
-          : rGen.between(4.2, 16.2);
+          ? rGen.between(10.1, 29.7)
+          : rGen.between(5.7, 21.9);
       const phi = rGen.between(-0.76, 0.86);
       const sy = 4.9 + Math.sin(phi) * baseR * 0.72 + rGen.normal(0, 0.45);
       const horiz = Math.cos(phi) * baseR;
