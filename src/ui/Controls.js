@@ -128,6 +128,7 @@ export class Controls {
     this._initThemeDots();
     this._initHintText();
     this._bindEvents();
+    this._initBubbleLightbox();
     this.applyThemeUI(this.experience.themeId);
     this.syncRotateUI();
     this.syncModeUI();
@@ -737,6 +738,73 @@ export class Controls {
     }
   }
 
+  // --- Bubble tap: place / view a photo (icon-only UI, no visible text) ---
+  _initBubbleLightbox() {
+    this._pendingBubbleIndex = null;
+    const wrap = document.createElement('div');
+    wrap.className = 'bubble-lightbox hidden';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', '泡泡照片');
+    wrap.innerHTML = `
+      <div class="bubble-lightbox-card">
+        <img class="bubble-lightbox-img" alt="" />
+        <div class="bubble-lightbox-actions">
+          <button type="button" class="tool-btn bubble-lightbox-replace" title="更换照片" aria-label="更换照片">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5m0 0-4 4m4-4 4 4"/><path d="M4 19h16"/></svg>
+          </button>
+          <button type="button" class="tool-btn bubble-lightbox-close" title="关闭" aria-label="关闭">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    this.bubbleLightbox = wrap;
+    this.bubbleLightboxImg = wrap.querySelector('.bubble-lightbox-img');
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) this._closeBubbleLightbox();
+    });
+    wrap.querySelector('.bubble-lightbox-close').addEventListener('click', () => this._closeBubbleLightbox());
+    wrap.querySelector('.bubble-lightbox-replace').addEventListener('click', () => {
+      const index = this._lightboxBubbleIndex;
+      this._closeBubbleLightbox();
+      if (index != null) this._pickPhotoForBubble(index);
+    });
+    // Experience locks the tapped bubble on pointerdown (rotation-proof).
+    this.experience.onBubbleTap = (bubble) => this.handleBubbleTap(bubble);
+  }
+
+  handleBubbleTap({ index, photoId }) {
+    const item = photoId
+      ? this.experience.photoWall.items.find((it) => it.id === photoId)
+      : null;
+    if (item?.dataUrl) {
+      // Filled bubble: view large, with an icon to replace the photo.
+      this._lightboxBubbleIndex = index;
+      this.bubbleLightboxImg.src = item.dataUrl;
+      this.bubbleLightbox.classList.remove('hidden');
+      return true;
+    }
+    // Empty bubble: pick a photo to place into exactly this bubble.
+    this._pickPhotoForBubble(index);
+    return true;
+  }
+
+  _pickPhotoForBubble(index) {
+    if (this.shared) return;
+    this._pendingBubbleIndex = index;
+    if (this.photoInput) {
+      this.photoInput.multiple = false;
+      this.photoInput.click();
+    }
+  }
+
+  _closeBubbleLightbox() {
+    this.bubbleLightbox?.classList.add('hidden');
+    if (this.bubbleLightboxImg) this.bubbleLightboxImg.removeAttribute('src');
+    this._lightboxBubbleIndex = null;
+  }
+
   openPhotoModal() {
     this._setPhotoModalStatus('');
     this.refreshPhotoUI();
@@ -1103,7 +1171,39 @@ export class Controls {
     this.photoInput?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
-      if (!files.length) return;
+      this.photoInput.multiple = true;
+      if (!files.length) { this._pendingBubbleIndex = null; return; }
+      // Tap-to-place: the chosen photo goes into the tapped bubble only.
+      // Stored in this device's IndexedDB like every other photo.
+      if (this._pendingBubbleIndex != null) {
+        const index = this._pendingBubbleIndex;
+        this._pendingBubbleIndex = null;
+        try {
+          const normalized = await normalizeImageFile(files[0]);
+          const item = {
+            id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            ...normalized,
+          };
+          // At the cap, replacing a bubble photo swaps out its old photo.
+          if (this.experience.photoWall.items.length >= MAX_SHARE_PHOTOS) {
+            const oldId = this.experience.photoBubbles.bubbles[index]?.photoId;
+            if (oldId) {
+              await this.photoStore?.remove(oldId);
+              this.experience.photoWall.removePhoto(oldId);
+            }
+          }
+          await this.photoStore?.add(item);
+          this.experience.photoWall.addPhoto(item);
+          this.experience.photoBubbles.assignPhoto(index, item.id);
+          if (!this.experience.photoWall.visible) {
+            this.experience.photoWall.setVisible(true);
+          }
+          this.refreshPhotoUI();
+        } catch (err) {
+          console.warn('Bubble photo skipped:', err);
+        }
+        return;
+      }
       const remaining = Math.max(0, MAX_SHARE_PHOTOS - this.experience.photoWall.items.length);
       if (remaining <= 0) {
         this._setPhotoModalStatus(
