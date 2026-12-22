@@ -305,6 +305,8 @@ export class Controls {
   }
 
   async playIntroPoetry() {
+    // Blessing poetry runs for timing/fireworks flow; its text layer is
+    // hidden by CSS in the textless interface.
     if (
       !this.introPoetry || this.experience.mode !== 'TREE' || this.experience.photoFireworks.playing ||
       !this.blessingModal.classList.contains('hidden')
@@ -408,7 +410,7 @@ export class Controls {
   }
 
   _initGreeting() {
-    this.greetingEl.textContent = this.savedGreeting;
+    this.greetingEl.textContent = DEFAULT_GREETING;
   }
 
   _initThemeDots() {
@@ -441,12 +443,9 @@ export class Controls {
       if (!this.hintEl || this.hintEl.classList.contains('is-toast')) return;
       const compact = this.experience.mobile || this.viewportW <= 820;
       if (compact) {
-        this.hintEl.textContent = this.shared
-          ? '单指旋转 · 双指缩放 · 点击撒星光/照片'
-          : '单指旋转 · 双指缩放 · 点击撒星光 · 点击文字改祝福';
+        this.hintEl.textContent = '';
       } else {
-        this.hintEl.textContent =
-          '拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云';
+        this.hintEl.textContent = '';
       }
     };
     this._updateHintText();
@@ -454,10 +453,12 @@ export class Controls {
   }
 
   _showToast(message, durationMs = 2600) {
+    // Textless interface: feedback is icon/state based, no visible toast text.
     if (!this.hintEl || !message) return;
     clearTimeout(this._hintTipTimer);
     this._autoplayHintActive = false;
-    this.hintEl.textContent = message;
+    this.hintEl.textContent = '';
+    this.hintEl.setAttribute('aria-label', message);
     this.hintEl.classList.add('is-toast');
     this._hintTipTimer = setTimeout(() => {
       this._autoplayHintActive = false;
@@ -510,12 +511,12 @@ export class Controls {
     if (hideGreeting && this.openingPlaying) {
       this.cancelIntroPoetry();
     }
-    this.modeLabel.textContent = isScatter ? '聚合成树' : '星云散开';
+    if (this.modeLabel) this.modeLabel.textContent = ''; this.btnMode.title = isScatter ? '聚合成树' : '星云散开'; this.btnMode.setAttribute('aria-label', this.btnMode.title);
     this.btnMode.classList.toggle('active', hideGreeting);
   }
 
   _syncGreetingVisibility() {
-    const hidden = this.experience.mode !== 'TREE' || this.experience.photoFireworks.hasPhotos;
+    const hidden = false;
     if (hidden && this.editingGreeting) this._finishEditGreeting(true);
     this.greetingEl.inert = hidden;
     this.greetingEl.classList.toggle('greeting-hidden', hidden);
@@ -526,13 +527,13 @@ export class Controls {
       mode === 'SCATTER' ? '星云态' : mode === 'FOCUS' ? '照片聚焦' : '圣诞树';
     const fpsPart = fps ? ` · ${fps} FPS` : '';
     const timePart = ms !== undefined ? ` · ${ms} ms` : '';
-    this.statusEl.textContent = `${count.toLocaleString()} 粒子 · ${theme} · ${modeText}${fpsPart}${timePart}`;
+    this.statusEl.textContent = ''; this.statusEl.setAttribute('aria-label', `${count} ${theme} ${modeText}${fpsPart}${timePart}`);
   }
 
   syncPhotoFireworksUI(playing, failed) {
     this.btnPhotoFireworks.classList.toggle('active', playing);
     this.btnPhotoFireworks.setAttribute('aria-pressed', String(playing));
-    this.btnPhotoFireworks.textContent = playing ? '停止烟花' : '烟花秀';
+    this.btnPhotoFireworks.title = playing ? '停止烟花' : '烟花秀'; this.btnPhotoFireworks.setAttribute('aria-label', this.btnPhotoFireworks.title);
     this._syncGreetingVisibility();
     if (!playing && this.plainFireworksActive) {
       this.plainFireworksActive = false;
@@ -596,7 +597,7 @@ export class Controls {
     if (!count) {
       const empty = document.createElement('div');
       empty.className = 'photo-empty';
-      empty.textContent = '暂无挂件照片，点击「上传照片」即可添加到圣诞树。';
+      empty.textContent = '✦'; empty.title = '上传照片';
       this.photoGrid.appendChild(empty);
       return;
     }
@@ -655,7 +656,7 @@ export class Controls {
     this.camHud?.classList.toggle('is-collapsed', this.camCollapsed);
     this.handController?.setPreviewVisible(!this.camCollapsed);
     if (this.btnCamCollapse) {
-      this.btnCamCollapse.textContent = this.camCollapsed ? '展开' : '收起';
+      this.btnCamCollapse.title = this.camCollapsed ? '展开' : '收起'; this.btnCamCollapse.style.transform = this.camCollapsed ? 'rotate(180deg)' : '';
       this.btnCamCollapse.setAttribute('aria-label', this.camCollapsed ? '展开摄像头画面' : '收起摄像头画面');
     }
   }
@@ -686,20 +687,20 @@ export class Controls {
     }
     if (error) {
       this.setCamCollapsed(false);
-      this.camError.textContent = error;
+      this.camError.textContent = ''; this.camError.setAttribute('aria-label', error); this.camError.title = error;
       this.camError.classList.remove('hidden');
-      this.gestureBadge.textContent = '手势不可用';
+      this.gestureBadge.textContent = ''; this.gestureBadge.title = '手势不可用';
       this.gestureBadge.classList.remove('active');
     } else {
       this.camError.classList.add('hidden');
       if (message) {
-        this.gestureBadge.textContent = message;
+        this.gestureBadge.textContent = ''; this.gestureBadge.title = message;
       }
     }
   }
 
   handleGestureLabel(text, detected) {
-    this.gestureBadge.textContent = text;
+    this.gestureBadge.textContent = ''; this.gestureBadge.title = text || '';
     this.gestureBadge.classList.toggle('active', Boolean(detected));
     if (!detected) {
       this.updateReticle({ visible: false });
@@ -775,7 +776,7 @@ export class Controls {
     if (!this.btnFull) return;
     const active = Boolean(getFullscreenElement());
     this.btnFull.classList.toggle('active', active);
-    this.btnFull.textContent = active ? '退出全屏' : '全屏';
+    this.btnFull.title = active ? '退出全屏' : '全屏';
     this.btnFull.setAttribute('aria-label', active ? '退出全屏' : '切换全屏');
   }
 
