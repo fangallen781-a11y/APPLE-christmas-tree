@@ -1434,3 +1434,31 @@ body.gesture-active .sound-toggle {
   scale: 0.72;
   border-width: 2px;
 }
+
+/* Textless interface: only the top-left Merry Christmas title is visible text.
+   All controls are icon-only (aria-label/title kept for accessibility). */
+.greeting {
+  left: calc(18px + var(--view-safe-left, 0px)) !important;
+  right: auto !important;
+  top: calc(14px + var(--view-safe-top)) !important;
+  margin: 0 !important;
+  font-size: clamp(26px, calc(3.2 * var(--view-w)), 44px) !important;
+  max-width: calc(60 * var(--view-w)) !important;
+  cursor: default !important;
+  pointer-events: none;
+}
+.greeting:hover { border-color: transparent !important; background: transparent !important; }
+.hint, .status, .brand-mark, .intro-poetry, .gesture-legend,
+.cam-hud-title, .gesture-badge, .quality-title, .toolbar-restore-label,
+.photo-modal-tip, .photo-modal-header strong, .blessing-field > span {
+  display: none !important;
+}
+.btn-icon { width: 18px; height: 18px; flex: none; display: block; }
+.tool-btn { min-width: 34px; min-height: 34px; justify-content: center; padding: 0 7px; }
+.quality-wrap select { width: 34px; padding: 0 16px 0 4px; color: transparent; }
+.quality-wrap select option { color: #141218; }
+.photo-badge { font-size: 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cam-error { min-height: 6px; }
+.blessing-input::placeholder, .blessing-textarea::placeholder { color: transparent; }
+.blessing-finale { display: none !important; }
