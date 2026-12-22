@@ -1,4 +1,11 @@
-// 本地歌曲播放器：用户上传的音频只在本机浏览器播放与保存，不上传服务器。
+// 歌单播放器：内置默认歌曲（public/audio/naiwa-song.mp3）为第一首，
+// 用户上传的本地歌曲追加其后，只在本机浏览器播放与保存，不上传服务器。
+export const BUILTIN_SONG = {
+  id: 'builtin-naiwa-song',
+  name: '愿与愁',
+  url: './audio/naiwa-song.mp3',
+  builtin: true,
+};
 const DB_NAME = 'GalaxyTreeMusicDB';
 const STORE_NAME = 'songs';
 const DB_VERSION = 1;
@@ -15,14 +22,15 @@ function displayName(name) {
 export class LocalMusicPlayer {
   constructor({ onChange } = {}) {
     this.onChange = onChange || (() => {});
-    this.tracks = []; // { id, name, blob, url }
+    this.tracks = [{ ...BUILTIN_SONG }]; // { id, name, blob?, url, builtin? }
     this.index = 0;
-    this.active = false; // 本地模式：替代内置合成曲
+    this.active = true; // 默认歌单模式：点音乐图标优先播内置歌曲，替代合成曲
     this.db = null;
     this._wasPlayingBeforeHidden = false;
 
     this.audio = new Audio();
-    this.audio.preload = 'auto';
+    this.audio.preload = 'metadata'; // 不预下载整首，点播放才流式加载，省移动流量
+    this.audio.src = BUILTIN_SONG.url;
     this.audio.playsInline = true;
     this.audio.setAttribute?.('playsinline', '');
     this.audio.addEventListener('ended', () => this.next({ autoplay: true }));
@@ -107,6 +115,7 @@ export class LocalMusicPlayer {
       }
     });
     rows.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+    let restored = 0;
     for (const row of rows) {
       if (!row?.blob) continue;
       this.tracks.push({
@@ -116,14 +125,16 @@ export class LocalMusicPlayer {
         url: URL.createObjectURL(row.blob),
         addedAt: row.addedAt || 0,
       });
+      restored++;
     }
-    if (this.hasTracks) {
-      this.active = true;
-      this.index = 0;
+    // 内置歌曲始终排第一首并为默认曲目，本地歌曲追加其后轮播
+    this.active = true;
+    this.index = 0;
+    if (!this.audio.src.endsWith('audio/naiwa-song.mp3') && this.audio.paused) {
       this.audio.src = this.currentTrack.url;
     }
     this._emit();
-    return this.tracks.length;
+    return restored;
   }
 
   /** 添加本地歌曲并立即播放第一首新歌；返回添加数量。 */
