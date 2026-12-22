@@ -42,7 +42,8 @@ in float v_facing;
 out vec4 fragColor;
 
 void main() {
-  float fadeScatter = 1.0 - smoothstep(0.0, 0.48, u_scatter);
+  // Keep the spiral light-band as the tree outline during bloom, just dimmer.
+  float fadeScatter = 1.0 - 0.45 * smoothstep(0.0, 0.48, u_scatter);
   if (fadeScatter <= 0.001) discard;
 
   float ribbonFront = smoothstep(0.14, 0.78, u_intro);

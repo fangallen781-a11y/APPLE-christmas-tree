@@ -205,8 +205,8 @@ export class PhotoBubbles {
 
   update(elapsed, camera, introProgress, scatterFactor, quality = 'medium', mobile = false) {
     const reveal = THREE.MathUtils.smoothstep(introProgress, 0.55, 0.95);
-    // Bubbles drift outward a little in scatter mode, stay around tree otherwise.
-    const spread = 1 + scatterFactor * 0.35;
+    // Bubbles drift outward into the gift cloud in scatter mode.
+    const spread = 1 + scatterFactor * 0.85;
     this.group.visible = reveal > 0.01;
     if (!this.group.visible) return;
     const orbit = elapsed * 0.045;

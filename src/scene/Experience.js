@@ -6,6 +6,8 @@ import { SparkBurst } from './SparkBurst.js';
 import { ShootingStar } from './ShootingStar.js';
 import { PhotoWall } from './PhotoWall.js';
 import { PhotoBubbles } from './PhotoBubbles.js';
+import { CuteOrnaments } from './CuteOrnaments.js';
+import { SnowScene } from './SnowScene.js';
 import { PhotoFireworks } from './PhotoFireworks.js';
 import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
 
@@ -220,6 +222,8 @@ export class Experience {
     this.shootingStars = [1.5, 4, 6.5].map((delay) => new ShootingStar(delay));
     this.photoWall = new PhotoWall(this.renderer);
     this.photoBubbles = new PhotoBubbles(this.renderer);
+    this.cuteOrnaments = new CuteOrnaments();
+    this.snowScene = new SnowScene();
     this.photoFireworks = new PhotoFireworks((playing, failed, completion) => {
       if (completion) {
         // 照片烟花期间树体已隐藏，结束时直接展示散开的粒子。
@@ -231,6 +235,7 @@ export class Experience {
       this.onPhotoFireworksChange(playing, failed);
     }, undefined, this.playFireworksWithoutPhotos, this.onFireworkSound);
 
+    this.scene.add(this.snowScene.group);
     this.scene.add(this.treeParticles.group);
     this.scene.add(this.ribbonMesh.mesh);
     this.scene.add(this.sparkBurst.points);
@@ -238,6 +243,7 @@ export class Experience {
     this.photoScene.add(this.treeParticles.starDepthPoints);
     this.photoScene.add(this.photoWall.group);
     this.photoScene.add(this.photoBubbles.group);
+    this.photoScene.add(this.cuteOrnaments.group);
   }
 
   _initPostprocessing() {
@@ -338,6 +344,7 @@ export class Experience {
     const scale = this.mobile ? preset.scaleMobile : preset.scaleDesktop;
     const t0 = performance.now();
     const count = this.treeParticles.rebuild(scale, preset.sizeBoost);
+    this.snowScene.setQuality(preset.id, this.mobile);
     const ms = Math.round(performance.now() - t0);
     this._resize();
     this.onStatus({
@@ -688,6 +695,7 @@ export class Experience {
       this.introProgress = 1;
       this.photoWall.setVisible(false);
       this.photoBubbles.group.visible = false;
+      this.cuteOrnaments.group.visible = false;
       this.treeParticles.update(0, this.elapsed, pixelScale, 0, 1);
       this.ribbonMesh.update(this.elapsed, 0, this.lerpState.ribbonColor, 1);
       this._updateCamera(false);
@@ -897,7 +905,7 @@ export class Experience {
     this.renderer.render(this.postScene, this.postCamera);
 
     // 6. 独立渲染 3D 照片挂件（绕过 Bloom 与色调映射，树形态下完全跳过零开销）
-    if (!hideTree && (this.photoWall.shouldRender() || this.photoBubbles.group.visible)) {
+    if (!hideTree && (this.photoWall.shouldRender() || this.photoBubbles.group.visible || this.cuteOrnaments.group.visible)) {
       this.renderer.clearDepth();
       this.renderer.render(this.photoScene, this.camera);
     }
@@ -1078,6 +1086,8 @@ export class Experience {
       );
       this.photoBubbles.setPhotos(this.photoWall.items);
       this.photoBubbles.update(this.elapsed, this.camera, this.introProgress, this.scatterFactor, this.quality, this.mobile);
+      this.cuteOrnaments.update(this.elapsed, this.camera, this.introProgress, this.scatterFactor, this.quality, this.mobile);
+      this.snowScene.update(this.elapsed, pixelScale, this.introProgress);
       this._renderFrame();
       if (!this._firstFrameRendered) {
         this._firstFrameRendered = true;
@@ -1130,6 +1140,8 @@ export class Experience {
     for (const star of this.shootingStars) star.dispose();
     this.photoWall.dispose();
     this.photoBubbles.dispose();
+    this.cuteOrnaments.dispose();
+    this.snowScene.dispose();
     this.photoFireworks.dispose();
     this.renderer.dispose();
   }
