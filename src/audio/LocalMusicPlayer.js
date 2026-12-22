@@ -1,9 +1,10 @@
-// 歌单播放器：内置默认歌曲（public/audio/naiwa-song.mp3）为第一首，
+// 歌单播放器：内置默认歌曲（public/audio/all-i-want-for-christmas.mp3）为第一首，
 // 用户上传的本地歌曲追加其后，只在本机浏览器播放与保存，不上传服务器。
 export const BUILTIN_SONG = {
-  id: 'builtin-naiwa-song',
-  name: '愿与愁',
-  url: './audio/naiwa-song.mp3',
+  id: 'builtin-all-i-want-for-christmas',
+  name: 'All I Want for Christmas Is You',
+  artist: 'Mariah Carey',
+  url: './audio/all-i-want-for-christmas.mp3',
   builtin: true,
 };
 const DB_NAME = 'GalaxyTreeMusicDB';
@@ -130,7 +131,7 @@ export class LocalMusicPlayer {
     // 内置歌曲始终排第一首并为默认曲目，本地歌曲追加其后轮播
     this.active = true;
     this.index = 0;
-    if (!this.audio.src.endsWith('audio/naiwa-song.mp3') && this.audio.paused) {
+    if (!this.audio.src.endsWith(BUILTIN_SONG.url.replace('./', '')) && this.audio.paused) {
       this.audio.src = this.currentTrack.url;
     }
     this._emit();
