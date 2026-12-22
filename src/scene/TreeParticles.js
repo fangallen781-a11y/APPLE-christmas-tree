@@ -851,10 +851,10 @@ export class TreeParticles {
       const angle = Math.atan2(tz, tx) + rGen.normal(0, 0.65) + ty * 0.22;
       const baseR =
         kind === 0 || kind === 13 || kind === 14
-          ? rGen.between(6.5, 19.5)
-          : rGen.between(3.2, 13.8);
-      const phi = rGen.between(-0.68, 0.78);
-      const sy = 4.6 + Math.sin(phi) * baseR * 0.68 + rGen.normal(0, 0.45);
+          ? rGen.between(7.5, 22.0)
+          : rGen.between(4.2, 16.2);
+      const phi = rGen.between(-0.76, 0.86);
+      const sy = 4.9 + Math.sin(phi) * baseR * 0.72 + rGen.normal(0, 0.45);
       const horiz = Math.cos(phi) * baseR;
       return [horiz * Math.cos(angle), sy, horiz * Math.sin(angle)];
     };

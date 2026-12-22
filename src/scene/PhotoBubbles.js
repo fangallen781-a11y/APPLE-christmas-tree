@@ -262,8 +262,11 @@ export class PhotoBubbles {
 
   update(elapsed, camera, introProgress, scatterFactor, quality = 'medium', mobile = false) {
     const reveal = THREE.MathUtils.smoothstep(introProgress, 0.55, 0.95);
-    // Bubbles drift outward into the gift cloud in scatter mode.
-    const spread = 1 + scatterFactor * 0.85;
+    // Bubbles drift outward into the gift cloud in scatter mode: a wider
+    // ring and a taller vertical spread so they don't crowd the centre.
+    // Portrait phones pull in sideways and stretch taller instead.
+    const spread = 1 + scatterFactor * (mobile ? 0.75 : 1.35);
+    const ySpread = 1 + scatterFactor * (mobile ? 0.75 : 0.55);
     this.group.visible = reveal > 0.01;
     if (!this.group.visible) return;
     const orbit = elapsed * 0.045;
@@ -278,7 +281,7 @@ export class PhotoBubbles {
       const sway = Math.cos(elapsed * 0.4 + b.phase * 1.3) * 0.12;
       b.holder.position.set(
         Math.cos(a) * b.radius * spread + sway,
-        b.y + bob,
+        4.9 + (b.y - 4.9) * ySpread + bob * (1 + scatterFactor),
         Math.sin(a) * b.radius * spread
       );
       // Staggered entrance: bubbles pop in one after another along the

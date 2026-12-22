@@ -347,6 +347,7 @@ uniform float u_intro;
 uniform float u_scatter;
 uniform float u_camAngle;
 uniform float u_halo;
+uniform vec3 u_spread;
 in vec3 aPos;
 in vec3 aScatter;
 in vec3 aColor;
@@ -363,12 +364,14 @@ void main() {
   facing = mix(facing, 1.0, fly);
   float reveal = smoothstep(0.35 + fract(phase * 0.37) * 0.35, 0.85, u_intro);
   float twinkle = 0.80 + 0.34 * (0.5 + 0.5 * sin(u_time * (1.6 + fract(phase) * 1.8) + phase * 17.0));
-  float s = size * facing * reveal * mix(1.0, 1.7, fly) * (u_halo > 0.5 ? 3.1 : twinkle);
-  vec3 center = mix(aPos, aScatter, fly);
+  float s = size * facing * reveal * mix(1.0, 1.3, fly) * (u_halo > 0.5 ? 2.3 : twinkle);
+  vec3 scatterPos = vec3(aScatter.x * u_spread.x,
+    5.1 + (aScatter.y - 5.1) * u_spread.y, aScatter.z * u_spread.z);
+  vec3 center = mix(aPos, scatterPos, fly);
   center.y += sin(u_time * 0.7 + phase * 9.0) * 0.03 * (1.0 + fly * 6.0);
   vec3 p = center + position * s;
   v_color = aColor;
-  v_alpha = reveal * facing * (u_halo > 0.5 ? 0.16 * twinkle : 1.0);
+  v_alpha = reveal * facing * (u_halo > 0.5 ? 0.13 * twinkle : 1.0);
   v_shade = (0.72 + 0.38 * max(0.0, normal.y) + 0.25 * twinkle) * (1.0 + fly * 0.38);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
@@ -416,12 +419,17 @@ class BulbLights {
         angle = i * 2.399963 + rand() * 0.5;
         x = Math.cos(angle) * r; z = Math.sin(angle) * r;
       }
-      const sa = rand() * TAU;
-      const sr = 2.6 + Math.pow(rand(), 0.72) * 7.2;
+      // Stratified low-discrepancy bloom targets (golden angle + decorrelated
+      // radius/height fractions) so bulbs fill a much larger ellipsoid
+      // evenly instead of clumping in the middle of the frame.
+      const sa = i * 2.399963 + rand() * 0.35;
+      const sr = 3.8 + Math.sqrt(((i * 0.618034) % 1) * 0.85 + rand() * 0.15) * 10.2;
       const c = pick();
       rows.push({
         x, y, z, angle, c,
-        sx: Math.cos(sa) * sr, sy: 0.3 + Math.pow(rand(), 0.9) * 10.6, sz: Math.sin(sa) * sr,
+        sx: Math.cos(sa) * sr,
+        sy: -0.8 + (((i * 0.754878) % 1) * 0.88 + rand() * 0.12) * 13.6,
+        sz: Math.sin(sa) * sr,
         size: rand() < 0.13 ? 0.105 + rand() * 0.055 : 0.045 + rand() * 0.045,
         phase: rand() * 10, delay: rand() * 0.38,
       });
@@ -451,7 +459,7 @@ class BulbLights {
     this.uniforms = {
       u_time: { value: 0 }, u_intro: { value: 0 },
       u_scatter: { value: 0 }, u_camAngle: { value: 0 },
-      u_halo: { value: 0 },
+      u_halo: { value: 0 }, u_spread: { value: new THREE.Vector3(1, 1, 1) },
     };
     const make = (halo) => new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -463,7 +471,7 @@ class BulbLights {
     // Share uniform objects so one update drives both layers.
     this.coreMat = make(0);
     this.haloMat = make(1);
-    for (const k of ['u_time', 'u_intro', 'u_scatter', 'u_camAngle']) {
+    for (const k of ['u_time', 'u_intro', 'u_scatter', 'u_camAngle', 'u_spread']) {
       this.haloMat.uniforms[k] = this.coreMat.uniforms[k];
     }
     this.halo = new THREE.Mesh(geom, this.haloMat);
@@ -481,6 +489,10 @@ class BulbLights {
     u.u_intro.value = introProgress;
     u.u_scatter.value = scatterFactor;
     u.u_camAngle.value = camAngle;
+    // Portrait phones: pull the cloud in sideways, stretch it taller, so
+    // the wider bloom still reads inside a narrow frame.
+    if (mobile) u.u_spread.value.set(0.72, 1.18, 0.82);
+    else u.u_spread.value.set(1, 1, 1);
     this.geometry.instanceCount = quality === 'low'
       ? BULB_COUNTS.low
       : (mobile || quality === 'medium' ? BULB_COUNTS.medium : BULB_COUNTS.high);
@@ -571,16 +583,23 @@ export class CuteOrnaments {
     mesh.position.set(x, y, z);
     mesh.scale.setScalar(0.001);
     this.group.add(mesh);
-    // Bloom target: full-frame ellipsoid shell around the tree, some pieces
-    // near the camera read large, far ones small — gifts everywhere.
-    const sa = this._rand() * TAU;
-    const sr = 3.0 + Math.pow(this._rand(), 0.72) * 6.8;
-    const sy = 0.35 + Math.pow(this._rand(), 0.9) * 10.4;
+    // Bloom target: a much larger ellipsoid than before, filled with a
+    // stratified low-discrepancy sequence (golden angle, decorrelated
+    // radius/height fractions) so pieces spread evenly over the whole
+    // frame instead of clumping in the middle. Large pieces are pushed
+    // to the outer shell and grow less, so foreground gifts don't pile
+    // up in the centre.
+    const idx = this.items.length;
+    const large = hero || base || LARGE_BUILDERS.has(key);
+    const sa = idx * 2.399963 + this._rand() * 0.35;
+    const radialFrac = ((idx * 0.618034) % 1) * 0.85 + this._rand() * 0.15;
+    const sr = (large ? 7.6 : 4.2) + Math.sqrt(radialFrac) * (large ? 6.4 : 9.6);
+    const sy = -0.6 + (((idx * 0.754878) % 1) * 0.88 + this._rand() * 0.12) * 13.2;
     this.items.push({
       mesh, x, y, z, angle, hero, base,
       scale: hero || base ? scale : scale * (LARGE_BUILDERS.has(key) ? 0.86 : 0.96),
       sx: Math.cos(sa) * sr, sy, sz: Math.sin(sa) * sr,
-      scatterScale: 0.95 + this._rand() * 1.15,
+      scatterScale: large ? 0.8 + this._rand() * 0.55 : 0.9 + this._rand() * 0.8,
       delay: this._rand() * 0.38,
       spinX: (this._rand() - 0.5) * 1.5,
       spinY: (this._rand() - 0.5) * 1.9,
@@ -635,12 +654,17 @@ export class CuteOrnaments {
       const s = Math.max(0.001, it.scale * pop * breathe * facingMix * sizeMix * born * reveal);
       it.mesh.scale.setScalar(s);
       const drift = fly * 0.28;
+      // Portrait phones: narrower sideways, taller vertically (matches the
+      // bulb-light spread) so the wider cloud fits a narrow frame.
+      const spreadX = mobile ? 0.72 : 1;
+      const spreadZ = mobile ? 0.82 : 1;
+      const targetY = 5.1 + (it.sy - 5.1) * (mobile ? 1.18 : 1);
       it.mesh.position.set(
-        it.x + (it.sx - it.x) * fly + Math.sin(elapsed * 0.45 + it.phase) * drift,
-        it.y + (it.sy - it.y) * fly
+        it.x + (it.sx * spreadX - it.x) * fly + Math.sin(elapsed * 0.45 + it.phase) * drift,
+        it.y + (targetY - it.y) * fly
           + Math.sin(elapsed * 0.8 + it.phase) * 0.07
           + Math.cos(elapsed * 0.38 + it.phase * 1.7) * drift,
-        it.z + (it.sz - it.z) * fly + Math.cos(elapsed * 0.4 + it.phase * 2.1) * drift,
+        it.z + (it.sz * spreadZ - it.z) * fly + Math.cos(elapsed * 0.4 + it.phase * 2.1) * drift,
       );
       it.mesh.rotation.set(
         Math.sin(elapsed * 0.7 + it.phase * 1.3) * 0.08 + elapsed * it.spinX * fly,

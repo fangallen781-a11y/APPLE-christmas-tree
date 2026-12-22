@@ -812,7 +812,10 @@ export class Experience {
     const wide = frameTree && !this.mobile && window.innerWidth > 820
       ? clamp((this.camera.aspect - 1.1) / 0.45, 0, 1)
       : 0;
-    const distance = this.distance / (1 + 0.12 * wide * (1 - this.scatterFactor));
+    // Dolly back a little in scatter mode so the wider gift cloud has
+    // room to breathe instead of crowding the middle of the frame.
+    const scatterDolly = 1 + (this._isPortraitPhone() ? 0.18 : 0.13) * this.scatterFactor;
+    const distance = this.distance * scatterDolly / (1 + 0.12 * wide * (1 - this.scatterFactor));
     this.camera.position.set(
       distance * cp * cy,
       targetY + distance * sp,
