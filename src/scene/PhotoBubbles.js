@@ -101,9 +101,9 @@ export class PhotoBubbles {
     for (let i = 0; i < BUBBLE_COUNT; i++) {
       const golden = i * 2.399963229728653;
       const ring = i % 3;
-      const radius = 5.4 + ring * 1.15 + ((i * 37) % 10) * 0.09;
-      const y = 1.1 + ((i * 0.618034) % 1) * 7.4;
-      const size = 0.42 + ((i * 53) % 10) * 0.045;
+      const radius = 4.3 + ring * 0.85 + ((i * 37) % 10) * 0.07;
+      const y = 0.95 + ((i * 0.618034) % 1) * 7.9;
+      const size = 0.50 + ((i * 53) % 10) * 0.05;
 
       const shellMat = new THREE.ShaderMaterial({
         vertexShader: SHELL_VS,

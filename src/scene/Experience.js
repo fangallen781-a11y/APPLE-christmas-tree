@@ -137,10 +137,10 @@ export class Experience {
 
     const baseDist = this._defaultDistance();
     this.yaw = -Math.PI * 0.85;
-    this.pitch = 0.20;
+    this.pitch = 0.14;
     this.distance = baseDist * 1.22;
     this.targetYaw = -Math.PI / 2;
-    this.targetPitch = 0.36;
+    this.targetPitch = 0.23;
     this.targetDistance = baseDist;
     this.lastPortrait = this._isPortraitPhone();
 
@@ -189,7 +189,7 @@ export class Experience {
   }
 
   _defaultDistance() {
-    return this._isPortraitPhone() ? 19.6 : 18.6;
+    return this._isPortraitPhone() ? 13.2 : 14.6;
   }
 
   _initRenderer() {
@@ -501,7 +501,7 @@ export class Experience {
   resetView() {
     this.focusedPhotoId = null;
     this.targetYaw = -Math.PI / 2;
-    this.targetPitch = 0.36;
+    this.targetPitch = 0.23;
     this.targetDistance = this._defaultDistance();
     this.setMode('TREE');
   }
@@ -516,10 +516,10 @@ export class Experience {
     this.introCompleted = false;
     const baseDist = this._defaultDistance();
     this.yaw = -Math.PI * 0.85;
-    this.pitch = 0.20;
+    this.pitch = 0.14;
     this.distance = baseDist * 1.22;
     this.targetYaw = -Math.PI / 2;
-    this.targetPitch = 0.36;
+    this.targetPitch = 0.23;
     this.targetDistance = baseDist;
     this.onIntroStart();
   }
@@ -659,12 +659,12 @@ export class Experience {
       }
     }
     if (hand.zoomFactor !== null && hand.zoomFactor !== undefined && this.mode !== 'FOCUS') {
-      const desiredDist = 33.5 - hand.zoomFactor * (33.5 - 16.0);
+      const desiredDist = 26.0 - hand.zoomFactor * (26.0 - 11.0);
       const zoomDamp = 1 - Math.exp(-dt * 4.5);
       this.targetDistance = clamp(
         this.targetDistance + (desiredDist - this.targetDistance) * zoomDamp,
-        12,
-        36
+        9,
+        30
       );
     }
   }
@@ -683,7 +683,7 @@ export class Experience {
     try {
       this.yaw = -Math.PI / 2;
       this.pitch = 0.22;
-      this.distance = 25.5;
+      this.distance = 20.5;
       this.scatterFactor = 0;
       this.introProgress = 1;
       this.photoWall.setVisible(false);
@@ -799,7 +799,7 @@ export class Experience {
     const cy = Math.cos(this.yaw);
     const sy = Math.sin(this.yaw);
 
-    const targetY = this._isPortraitPhone() ? 5.15 : 4.25;
+    const targetY = this._isPortraitPhone() ? 5.20 : 5.05;
     const wide = frameTree && !this.mobile && window.innerWidth > 820
       ? clamp((this.camera.aspect - 1.1) / 0.45, 0, 1)
       : 0;
@@ -959,7 +959,7 @@ export class Experience {
         const pts = [...this.dragging.values()];
         const d = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
         if (this.lastPinchDist) {
-          this.targetDistance = clamp(this.targetDistance + (this.lastPinchDist - d) * 0.045, 12, 36);
+          this.targetDistance = clamp(this.targetDistance + (this.lastPinchDist - d) * 0.045, 9, 30);
         }
         this.lastPinchDist = d;
       }
@@ -995,7 +995,7 @@ export class Experience {
 
     this._onWheel = (e) => {
       e.preventDefault();
-      this.targetDistance = clamp(this.targetDistance + e.deltaY * 0.013, 12, 36);
+      this.targetDistance = clamp(this.targetDistance + e.deltaY * 0.013, 9, 30);
     };
 
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
@@ -1090,11 +1090,11 @@ export class Experience {
       if (fpsElapsed >= 500) {
         this.currentFps = Math.round((this.fpsFrames * 1000) / fpsElapsed);
         if (this.introCompleted && this.currentFps > 0) {
-          if (this.currentFps < 26 && this.adaptiveScale > 0.55) {
-            if (++this._lowFpsWindows >= 2) { this.adaptiveScale = Math.max(0.55, this.adaptiveScale * 0.85); this._lowFpsWindows = 0; this._resize(); }
+          if (this.currentFps < 30 && this.adaptiveScale > 0.68) {
+            if (++this._lowFpsWindows >= 2) { this.adaptiveScale = Math.max(0.68, this.adaptiveScale * 0.85); this._lowFpsWindows = 0; this._resize(); }
           } else {
             this._lowFpsWindows = 0;
-            if (this.currentFps > 55 && this.adaptiveScale < 1) { this.adaptiveScale = Math.min(1, this.adaptiveScale * 1.12); this._resize(); }
+            if (this.currentFps > 50 && this.adaptiveScale < 1) { this.adaptiveScale = Math.min(1, this.adaptiveScale * 1.12); this._resize(); }
           }
         }
         this.fpsFrames = 0;
