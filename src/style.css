@@ -1469,3 +1469,18 @@ body.gesture-active .sound-toggle {
 @keyframes cam-pulse { 50% { opacity:.45; transform:scale(.94); } }
 @keyframes cam-shake { 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
 .gesture-fireworks { display:none !important; }
+
+/* 移动端手势加载环形进度（无文字）；桌面端保持原脉冲反馈 */
+@media (pointer: coarse), (max-width: 650px) {
+  #btn-cam { position: relative; }
+  #btn-cam.is-loading::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: conic-gradient(rgba(249,221,160,.95) calc(var(--cam-progress, 0) * 1%), rgba(249,221,160,.18) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+    pointer-events: none;
+  }
+}

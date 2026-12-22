@@ -7,6 +7,31 @@ import { SoundEngine } from './audio/SoundEngine.js';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
 
+// 首帧渲染后撤下加载屏；字体懒加载（不进 head，避免微信内 jsdelivr 挂起拖住首屏）
+function markBooted() {
+  if (window.__booted) return;
+  window.__booted = true;
+  document.body.classList.remove('boot-pending');
+  const loader = document.getElementById('boot-loader');
+  if (loader) {
+    loader.classList.add('done');
+    setTimeout(() => loader.remove(), 700);
+  }
+  const loadFonts = () => {
+    for (const href of [
+      'https://cdn.jsdelivr.net/npm/@fontsource/great-vibes/index.css',
+      'https://cdn.jsdelivr.net/npm/@fontsource/long-cang/index.css',
+    ]) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      document.head.append(link);
+    }
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(loadFonts, { timeout: 4000 });
+  else setTimeout(loadFonts, 1500);
+}
+
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
 const errorTitle = document.getElementById('webgl-error-title');
@@ -86,6 +111,7 @@ async function start() {
     onSpark: () => sound.playSpark((experience._ndc?.x || 0) * 0.65),
     onFireworkSound: (type, detail) => sound.playFireworkEvent(type, detail),
     onFirstFrame: () => {
+      markBooted();
       sound.markSceneReady();
       setTimeout(() => {
         if (sound.isPendingUnlock) controls?.showAutoplayHint();
@@ -100,7 +126,9 @@ async function start() {
     onIntroComplete: () => {
       controls?.playIntroPoetry();
       syncPlayback();
-      handController.schedulePreload();
+      // 桌面/微信不自动预载 MediaPipe（约 19MB）：微信/弱网下抢带宽内存易闪退。
+      // 移动端非微信且 WiFi/高速网时空闲预载进缓存（HandController 内部分流判断）。
+      handController.maybeIdlePreload();
     },
     onFocusChange: (photoId) => {
       controls?.syncModeUI();
@@ -169,5 +197,6 @@ async function start() {
 
 start().catch((err) => {
   console.error(err);
+  window.__bootFail?.();
   showFatalError(err?.message || '初始化 WebGL 渲染环境失败，请检查浏览器硬件加速设置。');
 });
