@@ -25,7 +25,7 @@
     #scene{position:fixed;inset:0;width:100%;height:100%;display:block;background:#040306}
     body.boot-pending .toolbar,body.boot-pending .greeting,body.boot-pending .hint,
     body.boot-pending .brand-mark,body.boot-pending .sound-toggle,body.boot-pending .toolbar-restore,
-    body.boot-pending .landscape-toggle,body.boot-pending .intro-poetry{visibility:hidden}
+    body.boot-pending .landscape-toggle,body.boot-pending .intro-poetry,body.boot-pending .mobile-core-dock{visibility:hidden}
     #boot-loader{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at 50% 65%,#0d2b1a 0%,#040306 62%);transition:opacity .6s ease}
     #boot-loader.done{opacity:0;pointer-events:none}
     #boot-loader .boot-star{font-size:54px;line-height:1;color:#f8d47b;text-shadow:0 0 18px #f6d37b,0 0 44px #d78a35;animation:boot-pulse 1.4s ease-in-out infinite}
@@ -133,6 +133,9 @@
       <path d="M3 3l18 18"/>
     </svg>
   </button>
+  <!-- 手机端核心 dock：Controls 在移动端把手势/音乐/照片/三条杠原按钮移入此处常显，
+       桌面端按钮归位、dock 隐藏，桌面布局不变。 -->
+  <nav id="mobile-core-dock" class="mobile-core-dock" aria-label="常用功能"></nav>
 
   <div id="intro-poetry" class="intro-poetry hidden" aria-hidden="true">
     <div id="poetry-letter" class="poetry-letter" title="点击编辑祝福文字">
@@ -204,9 +207,8 @@
       </div>
       <div id="photo-edit-actions" class="photo-modal-actions">
         <button id="btn-photo-upload" class="tool-btn active" title="上传照片" aria-label="上传照片"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5m0 0-4 4m4-4 4 4"/><path d="M4 19h16"/></svg></button>
-        <button id="btn-photo-clear" class="tool-btn" title="清空" aria-label="清空"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2m-7 0 1 13h8l1-13"/></svg></button>
-        <button id="btn-tree-share" class="tool-btn" title="分享" aria-label="分享圣诞树"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="m8.2 10.8 6.6-3.6M8.2 13.2l6.6 3.6"/></svg></button>
-        <button id="btn-tree-share-manage" class="tool-btn" title="管理分享" aria-label="管理分享"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
+        <button id="btn-photo-clear" class="tool-btn" title="一键清除本机照片" aria-label="一键清除本机照片"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2m-7 0 1 13h8l1-13"/></svg></button>
+        <button id="btn-tree-share-manage" class="tool-btn" title="撤销已分享照片" aria-label="撤销已分享照片"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
       </div>
       <p id="photo-modal-status" class="photo-modal-tip hidden" role="status"></p>
       <div id="photo-grid" class="photo-grid"></div>
