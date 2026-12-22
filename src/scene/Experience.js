@@ -5,6 +5,7 @@ import { RibbonMesh } from './RibbonMesh.js';
 import { SparkBurst } from './SparkBurst.js';
 import { ShootingStar } from './ShootingStar.js';
 import { PhotoWall } from './PhotoWall.js';
+import { PhotoBubbles } from './PhotoBubbles.js';
 import { PhotoFireworks } from './PhotoFireworks.js';
 import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
 
@@ -186,7 +187,7 @@ export class Experience {
   }
 
   _defaultDistance() {
-    return this._isPortraitPhone() ? 22.0 : 23.0;
+    return this._isPortraitPhone() ? 19.6 : 18.6;
   }
 
   _initRenderer() {
@@ -216,6 +217,7 @@ export class Experience {
     this.sparkBurst = new SparkBurst();
     this.shootingStars = [1.5, 4, 6.5].map((delay) => new ShootingStar(delay));
     this.photoWall = new PhotoWall(this.renderer);
+    this.photoBubbles = new PhotoBubbles(this.renderer);
     this.photoFireworks = new PhotoFireworks((playing, failed, completion) => {
       if (completion) {
         // 照片烟花期间树体已隐藏，结束时直接展示散开的粒子。
@@ -233,6 +235,7 @@ export class Experience {
     this.scene.add(...this.shootingStars.map((star) => star.mesh));
     this.photoScene.add(this.treeParticles.starDepthPoints);
     this.photoScene.add(this.photoWall.group);
+    this.photoScene.add(this.photoBubbles.group);
   }
 
   _initPostprocessing() {
@@ -682,6 +685,7 @@ export class Experience {
       this.scatterFactor = 0;
       this.introProgress = 1;
       this.photoWall.setVisible(false);
+      this.photoBubbles.group.visible = false;
       this.treeParticles.update(0, this.elapsed, pixelScale, 0, 1);
       this.ribbonMesh.update(this.elapsed, 0, this.lerpState.ribbonColor, 1);
       this._updateCamera(false);
@@ -891,7 +895,7 @@ export class Experience {
     this.renderer.render(this.postScene, this.postCamera);
 
     // 6. 独立渲染 3D 照片挂件（绕过 Bloom 与色调映射，树形态下完全跳过零开销）
-    if (!hideTree && this.photoWall.shouldRender()) {
+    if (!hideTree && (this.photoWall.shouldRender() || this.photoBubbles.group.visible)) {
       this.renderer.clearDepth();
       this.renderer.render(this.photoScene, this.camera);
     }
@@ -1070,6 +1074,8 @@ export class Experience {
         this.introProgress,
         this.hoveredPhotoId
       );
+      this.photoBubbles.setPhotos(this.photoWall.items);
+      this.photoBubbles.update(this.elapsed, this.camera, this.introProgress, this.scatterFactor, this.quality, this.mobile);
       this._renderFrame();
       if (!this._firstFrameRendered) {
         this._firstFrameRendered = true;
@@ -1113,6 +1119,7 @@ export class Experience {
     this.sparkBurst.dispose();
     for (const star of this.shootingStars) star.dispose();
     this.photoWall.dispose();
+    this.photoBubbles.dispose();
     this.photoFireworks.dispose();
     this.renderer.dispose();
   }
