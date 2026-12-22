@@ -100,15 +100,18 @@ export class HandController {
         throw new Error('当前浏览器或非 HTTPS/Localhost 环境不支持摄像头调用');
       }
 
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      try { this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 160, max: 200 },
-          height: { ideal: 120, max: 160 },
-          frameRate: { ideal: 12, max: 15 },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 24 },
           facingMode: 'user',
         },
         audio: false,
-      });
+      }); } catch (e) {
+        if (e?.name !== 'OverconstrainedError' && e?.name !== 'NotFoundError') throw e;
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
 
       this.video.srcObject = this.stream;
       await this.video.play();
@@ -327,7 +330,7 @@ export class HandController {
     const openScore = sumDist / (4 * palmSize);
     const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / palmSize;
     const fingerCount = extendedFingers === 7 ? 3 : extendedFingers === 3 ? 2 : extendedFingers === 1 ? 1 : 0;
-    const fireworksLabel = this._trackFireworksGesture(pinchRatio >= 0.36 && !this.isPinching ? fingerCount : 0, now);
+    const fireworksLabel = '';
 
     // 手指接近闭合时提前锁住准星，避免捏合动作本身带偏位置。
     const midX = (lm[4].x + lm[8].x) * 0.5;
@@ -396,7 +399,7 @@ export class HandController {
       if (this.isPinching) {
         this.pendingMode = null;
       } else if (fireworksLabel || fingerCount === 3) {
-        label = fireworksLabel || '稳住三指 · 准备烟花';
+        label = '移手旋转 · 远近缩放';
         this.pendingMode = null;
       } else if (openScore > 1.72) {
         label = '张掌 · 星云散开';
