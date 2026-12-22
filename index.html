@@ -64,7 +64,9 @@
     <button id="btn-reset" class="tool-btn" title="重置视角 (R)" aria-label="重置相机视角">重置</button>
     <button id="btn-toolbar-landscape" class="tool-btn" type="button" hidden>横屏</button>
     <button id="btn-full" class="tool-btn" type="button" title="切换全屏 (F)" aria-label="切换全屏">全屏</button>
-    <button id="btn-music-next" class="tool-btn" type="button" title="切换内置圣诞曲目 (N)" aria-label="切换下一首圣诞曲目">切歌</button>
+    <button id="btn-music-next" class="tool-btn" type="button" title="切换下一首歌曲 (N)" aria-label="切换下一首歌曲">切歌</button>
+    <button id="btn-music-upload" class="tool-btn" type="button" title="上传本地歌曲播放，可多选" aria-label="上传本地歌曲">上传歌曲</button>
+    <button id="btn-music-builtin" class="tool-btn hidden" type="button" title="切回内置圣诞音乐" aria-label="恢复内置音乐">内置音乐</button>
     <button id="btn-toolbar-hide" class="tool-btn" title="隐藏控制栏 (H)" aria-label="收起设置">收起</button>
     <div id="status" class="status">正在点亮星河…</div>
   </div>
@@ -149,6 +151,7 @@
   </aside>
 
   <input id="photo-input" type="file" accept="image/*" multiple class="hidden" />
+  <input id="music-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" multiple class="hidden" />
 
   <div id="photo-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
     <div class="photo-modal-card">
