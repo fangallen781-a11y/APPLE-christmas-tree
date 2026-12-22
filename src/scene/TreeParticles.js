@@ -488,6 +488,8 @@ const STAR_OUTLINE = [
   [-0.95105652, 0.30901699], [-0.27038122, 0.37214782],
 ];
 const STAR_SCATTER_HEIGHT = 5.1;
+const STAR_SCATTER_SIZE_BOOST = 1.10;
+const STAR_SCATTER_BRIGHTNESS_BOOST = 1.20;
 const STAR_UV_SCALE = 2.15;
 const STAR_OUTLINE_SCALE = 0.83;
 const STAR_PIXEL_LIMIT = 224;
@@ -500,9 +502,11 @@ uniform float u_intro;
 uniform float u_countdownVisibility;
 
 out float v_flash;
+out float v_scatter;
 
 void main() {
   float morph = smoothstep(0.0, 1.0, u_scatter);
+  v_scatter = morph;
   vec3 p = mix(position, vec3(0.0, ${STAR_SCATTER_HEIGHT}, 0.0), morph);
 
   float starP = smoothstep(0.70, 0.92, u_intro) * u_countdownVisibility;
@@ -516,7 +520,8 @@ void main() {
   float pop = starP * (1.0 + 0.34 * sin(starP * 3.14159265));
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   gl_Position = clip;
-  float sz = 1.62 * ${STAR_UV_SCALE} * u_pixelScale * pop / max(clip.w, 0.1);
+  float scatterSize = mix(1.0, ${STAR_SCATTER_SIZE_BOOST.toFixed(2)}, morph);
+  float sz = 1.62 * ${STAR_UV_SCALE} * u_pixelScale * pop * scatterSize / max(clip.w, 0.1);
   gl_PointSize = clamp(sz, 2.0, ${STAR_PIXEL_LIMIT}.0);
 }
 `;
@@ -528,6 +533,7 @@ uniform vec3 u_starCore;
 uniform bool u_depthOnly;
 
 in float v_flash;
+in float v_scatter;
 out vec4 fragColor;
 
 float star5_sdf(vec2 p) {
@@ -580,7 +586,8 @@ void main() {
   glow += (u_starBody * 0.24 + u_starCore * 0.08) * (raysPrimary + raysSecondary);
   glow += (u_starCore * 0.14 + u_starBody * 0.22) * flare;
   glow *= edgeFade;
-  float pulse = (0.96 + 0.04 * sin(u_time * 1.7)) * v_flash;
+  float scatterBrightness = mix(1.0, ${STAR_SCATTER_BRIGHTNESS_BOOST.toFixed(2)}, v_scatter);
+  float pulse = (0.96 + 0.04 * sin(u_time * 1.7)) * v_flash * scatterBrightness;
   fragColor = vec4((body + glow) * pulse, 1.0);
 }
 `;
@@ -1184,7 +1191,8 @@ export class TreeParticles {
 
     star.applyMatrix4(camera.projectionMatrix);
     const pop = reveal * (1 + 0.34 * Math.sin(Math.PI * reveal));
-    const pointSize = clamp(1.62 * STAR_UV_SCALE * u.u_pixelScale.value * pop / Math.max(depth, 0.1),
+    const scatterSize = THREE.MathUtils.lerp(1, STAR_SCATTER_SIZE_BOOST, smooth(u.u_scatter.value));
+    const pointSize = clamp(1.62 * STAR_UV_SCALE * u.u_pixelScale.value * pop * scatterSize / Math.max(depth, 0.1),
       2, Math.min(STAR_PIXEL_LIMIT, hardwarePointLimit));
     const units = STAR_UV_SCALE / (pointSize * STAR_OUTLINE_SCALE);
     const x = (ndcX - star.x) * width * units;
