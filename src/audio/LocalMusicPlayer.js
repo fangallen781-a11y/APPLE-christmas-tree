@@ -174,6 +174,31 @@ export class LocalMusicPlayer {
     return this.isPlaying;
   }
 
+  /**
+   * 自动播放尝试：同步调用 audio.play()（保住首次手势/微信回调的解锁资格），
+   * 被浏览器政策拒绝时静默返回 false，等首次交互再试，不报错不弹窗。
+   */
+  tryAutoplay() {
+    if (!this.active || !this.currentTrack) return Promise.resolve(false);
+    if (this.isPlaying) return Promise.resolve(true);
+    if (!this.audio.src) this.audio.src = this.currentTrack.url;
+    let result;
+    try {
+      result = this.audio.play();
+    } catch {
+      return Promise.resolve(false);
+    }
+    return Promise.resolve(result)
+      .then(() => {
+        this._emit();
+        return this.isPlaying;
+      })
+      .catch(() => {
+        this._emit();
+        return false;
+      });
+  }
+
   async toggle() {
     if (!this.currentTrack) return false;
     this.active = true;
