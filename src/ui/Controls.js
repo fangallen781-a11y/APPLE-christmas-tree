@@ -402,7 +402,7 @@ export class Controls {
           }
         }
         this.finale.play(this.blessing, () => {
-          if (this.experience.mode === 'TREE') this.experience.startPhotoFireworks();
+          /* fireworks removed */
           this._setOpeningPlaying(false);
         });
       }, 3000);
@@ -531,9 +531,9 @@ export class Controls {
   }
 
   syncPhotoFireworksUI(playing, failed) {
-    this.btnPhotoFireworks.classList.toggle('active', playing);
-    this.btnPhotoFireworks.setAttribute('aria-pressed', String(playing));
-    this.btnPhotoFireworks.title = playing ? '停止烟花' : '烟花秀'; this.btnPhotoFireworks.setAttribute('aria-label', this.btnPhotoFireworks.title);
+    this.btnPhotoFireworks?.classList.toggle('active', playing);
+    this.btnPhotoFireworks?.setAttribute('aria-pressed', String(playing));
+    
     this._syncGreetingVisibility();
     if (!playing && this.plainFireworksActive) {
       this.plainFireworksActive = false;
@@ -664,6 +664,8 @@ export class Controls {
   handleCamState({ active, loading, message, error, progress }) {
     const isActive = Boolean(active);
     this.btnCam.classList.toggle('active', isActive);
+    this.btnCam.classList.toggle('is-loading', Boolean(loading));
+    if (error) { this.btnCam.classList.remove('is-error'); void this.btnCam.offsetWidth; this.btnCam.classList.add('is-error'); } else if (isActive || loading) this.btnCam.classList.remove('is-error');
     document.body.classList.toggle('gesture-active', isActive);
     this.experience.setGesturePerformanceMode(isActive);
     if (isActive) {
@@ -897,7 +899,7 @@ export class Controls {
     if (moveFocus) (hidden ? this.btnToolbarShow : this.btnRotate).focus({ preventScroll: true });
   }
 
-  startFireworks() {
+  startFireworks() { return; // fireworks removed
     if (this.experience.photoFireworks.playing || !this.experience.startPhotoFireworks()) return;
     this.cancelIntroPoetry();
     if (this.experience.mobile || this.viewportW <= 820) this.setToolbarHidden(true);
@@ -920,18 +922,12 @@ export class Controls {
       this.syncModeUI();
       this.sound?.playSfx(nextMode === 'SCATTER' ? 'explode' : 'gather');
     });
-    this.btnPhotoFireworks.addEventListener('click', () => {
-      if (this.experience.photoFireworks.playing) {
-        this.experience.photoFireworks.stop();
-        return;
-      }
-      this.startFireworks();
-    });
 
     this.selectQuality.addEventListener('change', (e) => {
       this.experience.setQuality(e.target.value);
     });
 
+    this.btnCam.addEventListener('pointerdown', () => this.handController.schedulePreload?.(), { passive: true });
     this.btnCam.addEventListener('click', () => {
       this.handController.toggle();
     });
