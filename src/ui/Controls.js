@@ -3,6 +3,7 @@ import { normalizeImageFile } from '../storage/PhotoStore.js';
 import { MAX_SHARE_PHOTOS, treeShareUrl } from '../storage/TreeShare.js';
 import { TreeShareDialog } from './TreeShareDialog.js';
 import { BlessingFinale } from './BlessingFinale.js';
+import { LocalMusicPlayer, isAudioFile } from '../audio/LocalMusicPlayer.js';
 import {
   getFullscreenElement,
   isFullscreenSupported,
@@ -53,6 +54,10 @@ export class Controls {
     this.btnToolbarShow = document.getElementById('btn-toolbar-show');
     this.btnSound = document.getElementById('btn-sound');
     this.btnMusicNext = document.getElementById('btn-music-next');
+    this.btnMusicUpload = document.getElementById('btn-music-upload');
+    this.btnMusicBuiltin = document.getElementById('btn-music-builtin');
+    this.musicInput = document.getElementById('music-input');
+    this.localMusic = new LocalMusicPlayer({ onChange: () => this.syncSoundUI() });
     this.toolbarHidden = false;
 
     this.photoInput = document.getElementById('photo-input');
@@ -119,6 +124,13 @@ export class Controls {
     this.syncFullscreenUI();
     this.syncSoundUI();
     this.sound?.setOnChange?.(() => this.syncSoundUI());
+    this.localMusic.restore().then((count) => {
+      if (count > 0) {
+        this.sound?.setLocalMusicActive(true);
+        this.syncSoundUI();
+        this._showToast(`已恢复 ${count} 首本地歌曲 · 点击音乐按钮播放`, 3600);
+      }
+    });
     if (sharedTree) {
       document.body.classList.add('shared-mode');
       this.experience.setTheme(sharedTree.themeId);
@@ -768,10 +780,15 @@ export class Controls {
   }
 
   syncSoundUI() {
-    const playing = Boolean(this.sound?.isPlaying);
-    const pending = Boolean(this.sound?.isPendingUnlock);
+    const localActive = Boolean(this.localMusic?.active && this.localMusic?.hasTracks);
+    const playing = localActive ? this.localMusic.isPlaying : Boolean(this.sound?.isPlaying);
+    const pending = localActive ? this.localMusic.isPendingUnlock : Boolean(this.sound?.isPendingUnlock);
     const on = playing || pending;
-    const trackName = this.sound?.currentTrack?.name || '';
+    const trackName = localActive
+      ? this.localMusic.currentTrack?.name || ''
+      : this.sound?.currentTrack?.name || '';
+    this.btnMusicBuiltin?.classList.toggle('hidden', !localActive);
+    this.btnMusicUpload?.classList.toggle('active', localActive);
     if (this.btnSound) {
       this.btnSound.classList.toggle('active', playing);
       this.btnSound.classList.toggle('pending', pending);
@@ -791,13 +808,68 @@ export class Controls {
       this._updateHintText?.();
     }
     if (this.btnMusicNext) {
-      this.btnMusicNext.title = `切换内置曲目${trackName ? `：${trackName}` : ''} (N)`;
+      this.btnMusicNext.title = localActive
+        ? `切换本地歌曲${trackName ? `：${trackName}` : ''} (N)`
+        : `切换内置曲目${trackName ? `：${trackName}` : ''} (N)`;
     }
   }
 
   async _switchTrack() {
+    if (this.localMusic?.active && this.localMusic.hasTracks) {
+      const track = await this.localMusic.next();
+      if (track?.name) this._showToast(`正在播放：${track.name}`);
+      this.syncSoundUI();
+      return;
+    }
     const track = await this.sound?.nextTrack();
     if (track?.name) this._showToast(`正在播放：${track.name}`);
+  }
+
+  async _toggleSound() {
+    if (this.localMusic?.active && this.localMusic.hasTracks) {
+      this.sound?.unlock({ fromGesture: true });
+      const playing = await this.localMusic.toggle();
+      if (playing && this.localMusic.currentTrack?.name) {
+        this._showToast(`正在播放：${this.localMusic.currentTrack.name}`);
+      }
+      this.syncSoundUI();
+      return;
+    }
+    this.sound?.toggle();
+  }
+
+  async _addLocalSongs(fileList) {
+    const files = Array.from(fileList || []).filter(isAudioFile);
+    if (!files.length) {
+      this._showToast('没有识别到音频文件，请选择 mp3 / m4a / wav 等歌曲');
+      return;
+    }
+    this.sound?.setLocalMusicActive(true);
+    this.sound?.unlock({ fromGesture: true });
+    const added = await this.localMusic.addFiles(files);
+    if (added > 0) {
+      const name = this.localMusic.currentTrack?.name || '';
+      this._showToast(
+        added > 1 ? `已添加 ${added} 首歌曲 · 正在播放：${name}` : `正在播放：${name}`,
+        3600
+      );
+    }
+    this.syncSoundUI();
+  }
+
+  async _restoreBuiltinMusic() {
+    this.localMusic?.deactivate();
+    this.sound?.setLocalMusicActive(false);
+    if (this.sound) {
+      this.sound.enabled = true;
+      this.sound.readyToPlay = true;
+      await this.sound.unlock({ fromGesture: true });
+      if (this.sound.ctx?.state === 'running' && !this.sound.musicTimer) {
+        this.sound.startMusicPlayback();
+      }
+      this._showToast(`正在播放：${this.sound.currentTrack?.name || '内置音乐'}`);
+    }
+    this.syncSoundUI();
   }
 
   _toggleFullscreen() {
@@ -972,8 +1044,29 @@ export class Controls {
     document.addEventListener('webkitfullscreenchange', () => this.syncFullscreenUI());
     this.btnToolbarHide?.addEventListener('click', () => this.setToolbarHidden(true));
     this.btnToolbarShow?.addEventListener('click', () => this.setToolbarHidden(false));
-    this.btnSound?.addEventListener('click', () => this.sound?.toggle());
+    this.btnSound?.addEventListener('click', () => this._toggleSound());
     this.btnMusicNext?.addEventListener('click', () => this._switchTrack());
+    this.btnMusicUpload?.addEventListener('click', () => this.musicInput?.click());
+    this.musicInput?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      await this._addLocalSongs(files);
+    });
+    this.btnMusicBuiltin?.addEventListener('click', () => this._restoreBuiltinMusic());
+    document.addEventListener('visibilitychange', () => {
+      this.localMusic?.setPageHidden(document.hidden);
+    });
+    window.addEventListener('dragover', (e) => {
+      if (Array.from(e.dataTransfer?.items || []).some((item) => item.kind === 'file')) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('drop', async (e) => {
+      const files = Array.from(e.dataTransfer?.files || []).filter(isAudioFile);
+      if (!files.length) return;
+      e.preventDefault();
+      await this._addLocalSongs(files);
+    });
 
     this.greetingEl.addEventListener('click', () => this._beginEditGreeting());
     this.greetingEl.addEventListener('blur', () => this._finishEditGreeting(true));
@@ -1047,7 +1140,7 @@ export class Controls {
       } else if (k === 'h') {
         this.setToolbarHidden(!this.toolbarHidden);
       } else if (k === 'm') {
-        this.sound?.toggle();
+        this._toggleSound();
       } else if (k === 'n') {
         this._switchTrack();
       }
