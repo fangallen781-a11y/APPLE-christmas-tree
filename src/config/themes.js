@@ -125,7 +125,7 @@ export const QUALITY_PRESETS = {
     scaleMobile: 0.18,
     maxDpr: 1.0,
     maxDim: 1280,
-    sizeBoost: 1.06,
+    sizeBoost: 0.65,
   },
   medium: {
     id: 'medium',
@@ -134,7 +134,7 @@ export const QUALITY_PRESETS = {
     scaleMobile: 0.30,
     maxDpr: 1.75,
     maxDim: 2048,
-    sizeBoost: 0.94,
+    sizeBoost: 0.57,
   },
   high: {
     id: 'high',
@@ -143,6 +143,6 @@ export const QUALITY_PRESETS = {
     scaleMobile: 0.42,
     maxDpr: 2.25,
     maxDim: 2560,
-    sizeBoost: 0.82,
+    sizeBoost: 0.50,
   },
 };
