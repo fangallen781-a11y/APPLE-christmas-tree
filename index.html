@@ -8,16 +8,60 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="referrer" content="no-referrer" />
-  <title>APPLE CHRISTMAS TREE</title>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/long-cang/index.css" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/great-vibes/index.css" media="print" onload="this.media='all'" />
-  <noscript>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/long-cang/index.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/great-vibes/index.css" />
-  </noscript>
+  <title>奶蛙乐子圣诞树</title>
+  <meta name="description" content="奶蛙乐子圣诞树 · Merry Christmas" />
+  <meta name="apple-mobile-web-app-title" content="奶蛙乐子圣诞树" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="奶蛙乐子圣诞树" />
+  <meta property="og:description" content="Merry Christmas" />
+  <meta property="og:url" content="https://fangallen781-a11y.github.io/APPLE-christmas-tree/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="奶蛙乐子圣诞树" />
+  <meta name="twitter:description" content="Merry Christmas" />
+  <!-- 首屏关键样式内联：微信/弱网下 JS/CSS 未到先给暗色星光加载屏，避免白屏以为卡死。
+       字体不再放 head（jsdelivr 在微信内可能长时间挂起），改由 main.js 首帧后懒加载。 -->
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#040306;color:#fdf2d6}
+    #scene{position:fixed;inset:0;width:100%;height:100%;display:block;background:#040306}
+    body.boot-pending .toolbar,body.boot-pending .greeting,body.boot-pending .hint,
+    body.boot-pending .brand-mark,body.boot-pending .sound-toggle,body.boot-pending .toolbar-restore,
+    body.boot-pending .landscape-toggle,body.boot-pending .intro-poetry{visibility:hidden}
+    #boot-loader{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at 50% 65%,#0d2b1a 0%,#040306 62%);transition:opacity .6s ease}
+    #boot-loader.done{opacity:0;pointer-events:none}
+    #boot-loader .boot-star{font-size:54px;line-height:1;color:#f8d47b;text-shadow:0 0 18px #f6d37b,0 0 44px #d78a35;animation:boot-pulse 1.4s ease-in-out infinite}
+    #boot-loader .boot-title{font-family:"Snell Roundhand","Apple Chancery","Brush Script MT",cursive;font-size:34px;color:#fdf2d6;text-shadow:0 0 12px rgba(246,211,123,.75)}
+    #boot-loader .boot-dots{display:flex;gap:8px}
+    #boot-loader .boot-dots i{width:7px;height:7px;border-radius:50%;background:#f8d47b;opacity:.25;animation:boot-dot 1.2s ease-in-out infinite}
+    #boot-loader .boot-dots i:nth-child(2){animation-delay:.2s}
+    #boot-loader .boot-dots i:nth-child(3){animation-delay:.4s}
+    #boot-retry{display:none;width:52px;height:52px;border-radius:50%;border:1px solid rgba(248,212,123,.55);background:rgba(20,14,8,.6);color:#f8d47b;font-size:26px;cursor:pointer}
+    #boot-loader.failed .boot-star{color:#e88;text-shadow:0 0 18px rgba(238,136,136,.8);animation:none}
+    #boot-loader.failed .boot-dots{display:none}
+    #boot-loader.failed #boot-retry{display:block}
+    @keyframes boot-pulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.18);opacity:1}}
+    @keyframes boot-dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-5px)}}
+  </style>
 </head>
-<body class="intro-pending">
+<body class="intro-pending boot-pending">
+  <div id="boot-loader" aria-hidden="true">
+    <div class="boot-star">✦</div>
+    <div class="boot-title">Merry Christmas</div>
+    <div class="boot-dots"><i></i><i></i><i></i></div>
+    <button id="boot-retry" type="button" title="重新加载" aria-label="重新加载">↻</button>
+  </div>
+  <script>
+    // 加载看门狗（经典脚本，旧内核也能跑）：模块脚本失败/超时则星光变红并给出重试图标，不再无声白屏
+    (function () {
+      var loader = document.getElementById('boot-loader');
+      var retry = document.getElementById('boot-retry');
+      if (retry) retry.addEventListener('click', function () { location.reload(); });
+      window.__bootFail = function () { if (loader && !window.__booted) loader.classList.add('failed'); };
+      window.addEventListener('error', function (e) {
+        if (!window.__booted && e && (e.filename || e.message)) window.__bootFail();
+      }, true);
+      setTimeout(function () { if (!window.__booted) window.__bootFail(); }, 25000);
+    })();
+  </script>
   <canvas id="scene" aria-label="3D 星河粒子圣诞树交互画布" tabindex="0"></canvas>
 
   <h1
@@ -214,7 +258,7 @@
   </div>
 
   <div id="hint" class="hint">拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云</div>
-  <div class="brand-mark" aria-hidden="true">✧ APPLE CHRISTMAS TREE ✧</div>
+  <div class="brand-mark" aria-hidden="true">✧ 奶蛙乐子圣诞树 ✧</div>
 
   <canvas id="blessing-finale" class="blessing-finale" role="img" hidden></canvas>
 
