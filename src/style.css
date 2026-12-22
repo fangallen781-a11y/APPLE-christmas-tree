@@ -650,6 +650,19 @@ select:focus-visible,
   color: var(--accent);
   border-color: rgba(255, 224, 178, 0.48);
   background: var(--accent-soft);
+  /* 自动播放被政策挡住时的呼吸引导：轻点页面任意处即出声 */
+  animation: sound-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes sound-breathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 12px rgba(0, 0, 0, 0.35), 0 0 6px var(--accent-soft);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 12px rgba(0, 0, 0, 0.35), 0 0 18px var(--accent-soft);
+  }
 }
 
 .sound-toggle.pending .sound-icon-on {
@@ -670,7 +683,7 @@ select:focus-visible,
     left: 0;
     right: 0;
     top: auto;
-    bottom: calc(var(--view-safe-bottom) + 14px);
+    bottom: calc(var(--view-safe-bottom) + 10px);
     margin: 0 auto;
     transform: none;
     width: fit-content;
@@ -1365,6 +1378,7 @@ body.intro-pending .hint.is-toast {
   }
 
   .sound-toggle.active .sound-icon-on,
+  .sound-toggle.pending,
   .tree-share-spinner {
     animation: none;
   }
@@ -1483,4 +1497,121 @@ body.gesture-active .sound-toggle {
             mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
     pointer-events: none;
   }
+}
+
+/* 手机端核心 dock：手势/音乐/照片常显 + 三条杠收纳其余。
+   桌面端 dock 不显示、按钮归位原工具栏，桌面布局不变。 */
+.mobile-core-dock { display: none; }
+
+@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+  .mobile-core-dock {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--view-safe-bottom) + 14px);
+    transform: translateX(-50%);
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 232, 204, 0.28);
+    background: rgba(14, 10, 20, 0.55);
+    backdrop-filter: blur(16px) saturate(1.3);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45), 0 0 18px rgba(249, 221, 160, 0.12);
+    animation: core-dock-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes core-dock-in {
+    from { opacity: 0; transform: translate(-50%, 26px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+  .mobile-core-dock > button {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 232, 204, 0.32);
+    background: rgba(255, 235, 214, 0.10);
+    color: #fdf2d6;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 14px rgba(0, 0, 0, 0.35);
+    transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.25s ease;
+  }
+  .mobile-core-dock > button:active { transform: scale(0.93); }
+  .mobile-core-dock .btn-icon,
+  .mobile-core-dock .sound-icon { width: 21px; height: 21px; }
+  .mobile-core-dock .toolbar-restore-icon { width: 19px; height: 19px; }
+  /* 音乐/三条杠原为 fixed 定位，进 dock 后改静态排布 */
+  .mobile-core-dock .sound-toggle,
+  .mobile-core-dock .toolbar-restore {
+    position: static;
+    top: auto;
+    right: auto;
+  }
+  /* 开场/播放期间也常显核心功能，别让人以为只有一棵树 */
+  body.playback-controls-hidden .mobile-core-dock .toolbar-restore,
+  body.playback-controls-hidden .mobile-core-dock .sound-toggle { display: inline-flex; }
+  body.intro-pending .mobile-core-dock { opacity: 1; pointer-events: auto; }
+  /* 手势开启/音乐播放/其余功能展开时的金色激活态 */
+  .mobile-core-dock #btn-cam.active,
+  .mobile-core-dock .sound-toggle.active,
+  body:not(.toolbar-hidden) .mobile-core-dock #btn-toolbar-show {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 16px rgba(249, 221, 160, 0.35);
+  }
+  .mobile-core-dock #btn-cam .cam-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+  }
+  .mobile-core-dock #btn-photos .photo-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+  }
+  /* 其余功能工具栏浮在 dock 上方，不与 dock 重叠 */
+  .toolbar {
+    bottom: calc(var(--view-safe-bottom) + 76px);
+  }
+  /* 首次进入一次性引导：四个图标依次弹跳发光 */
+  .mobile-core-dock.core-guide > button {
+    animation: core-guide-pop 1.05s ease-in-out 3;
+  }
+  .mobile-core-dock.core-guide > button:nth-child(2) { animation-delay: 0.18s; }
+  .mobile-core-dock.core-guide > button:nth-child(3) { animation-delay: 0.36s; }
+  .mobile-core-dock.core-guide > button:nth-child(4) { animation-delay: 0.54s; }
+  @keyframes core-guide-pop {
+    0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+    35% { transform: translateY(-9px) scale(1.12); box-shadow: 0 10px 22px rgba(0,0,0,.4), 0 0 22px rgba(249,221,160,.75); border-color: var(--accent); }
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .mobile-core-dock { bottom: calc(var(--view-safe-bottom) + 6px); padding: 5px 6px; gap: 6px; }
+  .mobile-core-dock > button { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
+  .toolbar {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(var(--view-safe-bottom) + 60px);
+    margin: 0 auto;
+    width: fit-content;
+    max-width: calc(100 * var(--view-w) - 24px);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-core-dock,
+  .mobile-core-dock.core-guide > button { animation: none; }
 }

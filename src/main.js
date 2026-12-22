@@ -5,7 +5,7 @@ import { Controls } from './ui/Controls.js';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { PhotoStore } from './storage/PhotoStore.js';
-import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
+import { treeShareUrl } from './storage/TreeShare.js';
 
 // 首帧渲染后撤下加载屏；字体懒加载（不进 head，避免微信内 jsdelivr 挂起拖住首屏）
 function markBooted() {
@@ -36,7 +36,9 @@ const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
 const errorTitle = document.getElementById('webgl-error-title');
 const errorText = document.getElementById('webgl-error-text');
-const sharedId = new URL(location.href).searchParams.get('s');
+// 隐私：照片只存访客本机 IndexedDB。忽略旧版 ?s= 云端分享参数，
+// 别人扫码只看到自己本机的照片（没放过就是星光泡泡），看不到分享者的照片。
+const sharedId = null;
 let sharedTree;
 
 function showFatalError(msg) {
@@ -90,13 +92,6 @@ async function start() {
   }
   document.addEventListener('visibilitychange', () => sound.setPageHidden(document.hidden));
 
-  if (sharedId !== null) {
-    errorTitle.textContent = '正在打开圣诞树分享';
-    errorText.textContent = '正在读取照片和祝福…';
-    errorOverlay.classList.remove('hidden');
-    sharedTree = await readTreeShare(sharedId);
-    errorOverlay.classList.add('hidden');
-  }
   let controls = null;
   let landscape;
   const syncPlayback = () => landscape?.setPlaying(
@@ -114,7 +109,7 @@ async function start() {
       markBooted();
       sound.markSceneReady();
       setTimeout(() => {
-        if (sound.isPendingUnlock) controls?.showAutoplayHint();
+        controls?.showAutoplayHint();
       }, 180);
     },
     onIntroStart: () => {
