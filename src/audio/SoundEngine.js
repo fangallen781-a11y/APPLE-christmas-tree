@@ -31,6 +31,7 @@ export class SoundEngine {
     this.noteStep = 0;
     this.musicTimer = 0;
     this.suspendedByPage = false;
+    this.localMusicActive = false;
 
     this.ctx = null;
     this.masterGain = null;
@@ -64,7 +65,14 @@ export class SoundEngine {
   }
 
   get isPendingUnlock() {
-    return Boolean(this.enabled && !this.suspendedByPage && !this.isPlaying);
+    return Boolean(this.enabled && !this.localMusicActive && !this.suspendedByPage && !this.isPlaying);
+  }
+
+  // 本地歌曲模式：停内置合成曲（音效保留），切回时由 Controls 重新启动
+  setLocalMusicActive(active) {
+    this.localMusicActive = Boolean(active);
+    if (this.localMusicActive) this.stopMusicPlayback();
+    this._emitChange();
   }
 
   get currentTrack() {
@@ -354,6 +362,7 @@ export class SoundEngine {
 
   startMusicPlayback() {
     this.stopMusicPlayback();
+    if (this.localMusicActive) return;
     if (!this.enabled || !this.readyToPlay || this.suspendedByPage || !this.ctx || this.ctx.state !== 'running') return;
 
     const track = this.currentTrack;
@@ -537,7 +546,7 @@ export class SoundEngine {
       }
     }
     if (!this.enabled || this.suspendedByPage) return false;
-    if (this.readyToPlay && ctx?.state === 'running' && !this.musicTimer) {
+    if (!this.localMusicActive && this.readyToPlay && ctx?.state === 'running' && !this.musicTimer) {
       this.startMusicPlayback();
     }
     this._emitChange();
