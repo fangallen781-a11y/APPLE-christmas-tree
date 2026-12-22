@@ -1462,3 +1462,10 @@ body.gesture-active .sound-toggle {
 .cam-error { min-height: 6px; }
 .blessing-input::placeholder, .blessing-textarea::placeholder { color: transparent; }
 .blessing-finale { display: none !important; }
+
+/* gesture button feedback (icon only, no text) */
+#btn-cam.is-loading { animation: cam-pulse 1s ease-in-out infinite; }
+#btn-cam.is-error { color:#ff5a5a !important; border-color:rgba(255,90,90,.8) !important; animation: cam-shake .45s ease-in-out 2; }
+@keyframes cam-pulse { 50% { opacity:.45; transform:scale(.94); } }
+@keyframes cam-shake { 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
+.gesture-fireworks { display:none !important; }

@@ -120,7 +120,6 @@ async function start() {
     previewCanvas: document.getElementById('webcam-canvas'),
     onStateChange: (st) => controls?.handleCamState(st),
     onGestureLabel: (text, active) => controls?.handleGestureLabel(text, active),
-    onFireworksGesture: () => controls?.startFireworks(),
     onModeCommand: (mode) => {
       if (experience.photoFireworks.playing) return;
       if (mode === 'SCATTER' && experience.mode === 'FOCUS') return;
